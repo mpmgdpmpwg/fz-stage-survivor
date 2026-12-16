@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="fz_stage_survivor_icon.png">
+<link rel="icon" type="image/png" href="fz_stage_survivor_icon.png">
 <meta name="theme-color" content="#fff8ec">
 <title>FRUITS ZIPPER STAGE SURVIVOR</title>
 <style>
@@ -89,6 +91,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 /* settings */
 .setRow{display:flex;align-items:center;gap:10px;padding:12px;margin:10px 12px 0}
 .setRow .nm{flex:1;font-size:15px;font-weight:900}
+.volRow input[type=range]{width:42%;accent-color:#ff3d7f}.volRow .volNum{width:30px;text-align:right;font-size:14px;font-weight:900}
 .devPw{flex:none;width:84px;font:inherit;font-size:16px;font-weight:900;text-align:center;padding:6px 4px;border-radius:10px;border:3px solid var(--ink);background:#fff;color:var(--ink)}
 .devPw.ng{animation:devShake .3s}@keyframes devShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .devBtn{flex:none;font:inherit;font-size:13px;font-weight:900;padding:8px 12px;border-radius:12px;border:3px solid var(--ink);background:var(--mc,#ff7ab8);color:var(--mct,#fff);box-shadow:0 3px 0 rgba(58,31,92,.35)}
@@ -457,7 +460,7 @@ const SND={c:null,m:null,se:true,bgm:true,last:{},nb:null,win:[]};
 const SPRIO={special:1,boss:1,clear:1,lvup:1,fail:1,call:1,song:1,hurt:1,pickcard:1,tap:1,boom:1};
 function audioInit(){
   try{
-    if(!SND.c){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;SND.c=new AC();SND.m=SND.c.createGain();SND.m.gain.value=.55;SND.m.connect(SND.c.destination);
+    if(!SND.c){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;SND.c=new AC();SND.m=SND.c.createGain();SND.lim=SND.c.createDynamicsCompressor();SND.lim.threshold.value=-10;SND.lim.knee.value=6;SND.lim.ratio.value=6;SND.lim.attack.value=.003;SND.lim.release.value=.15;SND.m.connect(SND.lim);SND.lim.connect(SND.c.destination);SND.bg=SND.c.createGain();SND.bg.connect(SND.c.destination);applyVolume();
       const len=SND.c.sampleRate*.5|0;SND.nb=SND.c.createBuffer(1,len,SND.c.sampleRate);const d=SND.nb.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
       SND.c.addEventListener('statechange',syncBgm);}
     if(!document.hidden&&(SND.c.state==='suspended'||SND.c.state==='interrupted'))SND.c.resume().then(syncBgm,()=>{});
@@ -600,7 +603,7 @@ function startBgmVoice(id,buffer){
   source.loopStart=start;
   source.loopEnd=end;
   source.connect(gain);
-  gain.connect(c.destination);
+  gain.connect(SND.bg||c.destination);
   gain.gain.setValueAtTime(0,now);
   gain.gain.linearRampToValueAtTime(id==='watakawa'?.5:.62,now+BGM_FADE);
   source.onended=()=>{source.disconnect();gain.disconnect();};
@@ -2168,7 +2171,7 @@ function loadSave(){
     let o=x.open||'auto';if(DATA.OPEN_MIGRATE[o]){if(o==='skill2'||o==='combo')x.osk=x.osk||recSkill(m.id).id;o=DATA.OPEN_MIGRATE[o];}
     if(o!=='auto'&&!DATA.OPENING.find(q=>q.k===o))o='auto';x.open=o;
     if(!x.osk||!SK[m.id].some(q=>q.id===x.osk))x.osk=recSkill(m.id).id;s.members[m.id]=x;});
-  s.settings=Object.assign({bgm:true,se:true,shake:true,lite:false},s.settings||{});
+  s.settings=Object.assign({bgm:true,se:true,shake:true,lite:false,bgmVol:50,seVol:90},s.settings||{});
   let form=Array.isArray(s.form)?s.form:null;
   if(fresh){try{const f=JSON.parse(localStorage.getItem('fzss_form'));if(Array.isArray(f))form=f;}catch(e){}}
   if(!MB[s.solo]){const f=(form||[]).find(id=>MB[id]);s.solo=f||'amane';}
@@ -3100,10 +3103,20 @@ function openingChips(box,id,inGrow){
 function openingName(o,id){if(o.k==='rec')return `${recSkill(id).name} Lv.1`;if(o.k==='pick2')return `選んだ固有Lv.2`;if(o.k==='pick1sp')return `選んだ固有Lv.1＋必殺25％`;return o.name;}
 /* ---------- 設定タブ ---------- */
 const SETTINGS=[['bgm','BGM','メニューとライブの音楽'],['se','SE','技・回収・ボタンの効果音'],['shake','画面揺れ','被弾や必殺技で画面が揺れる'],['lite','演出の軽量モード','粒子・照明・紙吹雪を減らして動作を軽くする']];
-function applySettings(){const s=SAVE.settings;SND.se=s.se;SND.bgm=s.bgm;LITE=s.lite;syncBgm();resize();}
+/* 音量：BGMとSEを別々に（0〜100。聞こえ方に合わせて2乗で効かせる） */
+function volGain(v){return Math.pow(clamp(+v||0,0,100)/100,2);}
+function applyVolume(){if(!SND.c||!SND.m)return;const s=(typeof SAVE!=='undefined'&&SAVE&&SAVE.settings)||{},t=SND.c.currentTime;
+  SND.m.gain.setTargetAtTime(1.15*volGain(s.seVol==null?90:s.seVol),t,.02);SND.bg.gain.setTargetAtTime(1.0*volGain(s.bgmVol==null?50:s.bgmVol),t,.02);}
+function applySettings(){const s=SAVE.settings;SND.se=s.se;SND.bgm=s.bgm;LITE=s.lite;applyVolume();syncBgm();resize();}
+function volRow(box,k,n,d){const row=document.createElement('div');row.className='setRow card0 volRow';row.innerHTML='<div class="nm"></div><input type="range" min="0" max="100" step="5"><b class="volNum"></b>';
+  row.querySelector('.nm').textContent=n;const sm=document.createElement('small');sm.textContent=d;row.querySelector('.nm').appendChild(sm);
+  const r=row.querySelector('input'),num=row.querySelector('.volNum');r.value=SAVE.settings[k];num.textContent=r.value;
+  r.oninput=()=>{SAVE.settings[k]=+r.value;num.textContent=r.value;applyVolume();};
+  r.onchange=()=>{saveSave();if(k==='seVol')sfx('pop');};box.appendChild(row);}
 function renderSettings(){const box=$('setList');box.innerHTML='';
   for(const[k,n,d]of SETTINGS){const row=document.createElement('div');row.className='setRow card0';row.innerHTML='<div class="nm"></div><button class="tog"></button>';row.querySelector('.nm').textContent=n;const sm=document.createElement('small');sm.textContent=d;row.querySelector('.nm').appendChild(sm);
     const t=row.querySelector('.tog');t.classList.toggle('on',!!SAVE.settings[k]);t.onclick=()=>{SAVE.settings[k]=!SAVE.settings[k];saveSave();applySettings();sfx('tap');t.classList.toggle('on',!!SAVE.settings[k]);};box.appendChild(row);}
+  volRow(box,'bgmVol','BGMの音量','曲の大きさ');volRow(box,'seVol','効果音の音量','攻撃・ボス・ボタンなどの音');
   const info=document.createElement('div');info.className='setRow card0';info.innerHTML=`<div class="nm">プレイ記録<small>公演 ${SAVE.runs}回 ・ 所持コイン ${coinTxt()}</small></div>`;box.appendChild(info);
   renderDev(box);
 }
