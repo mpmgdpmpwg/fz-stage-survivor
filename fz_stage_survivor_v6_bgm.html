@@ -2067,7 +2067,7 @@ const SPECIAL={
     const bigs=marked.filter(isBig).sort((p,q)=>(q.type==='boss')-(p.type==='boss')||q.hp-p.hp).slice(0,3);
     marked.filter(e=>!bigs.includes(e)).slice(0,26).forEach((e,k)=>seqAdd(k*.05,()=>{if(!e.dead){G.fx.push({k:'ring',x:e.x,y:e.y-6,r0:4,r1:30,t:0,dur:.3,col:'#ff3d55',w:5});startChain(e.x,e.y,e,SP.hops,SP.cDmg*P,SP.cRange,0,false,G.op,false);}}));
     bigs.forEach(b=>{for(let i=0;i<SP.shards;i++){const an=i/SP.shards*TAU;G.shots.push({x0:b.x+Math.cos(an)*150,y0:b.y+Math.sin(an)*150,e:b,x1:b.x,y1:b.y,t:-i*.07,dur:.32,shard:true,fn:(x,y,e)=>{if(e&&!e.dead)damage(e,SP.cDmg*P,G.op,'special');}});}
-      seqAdd(.45+SP.shards*.07,()=>{const x=b.x,y=b.y;aoe(x,y,SP.moonR,SP.moonDmg*P,G.op,'special');G.fx.push({k:'moon',x,y,r:SP.moonR,t:0,dur:.6,big:true});G.shake=Math.max(G.shake,7);sfx('boom');cnt('sp_moon');});});});
+      seqAdd(.45+SP.shards*.07,()=>{const x=b.x,y=b.y;aoe(x,y,SP.moonR,SP.moonDmg*P,G.op,'special');G.fx.push({k:'moon',x,y,r:SP.moonR,t:0,dur:.6,big:true});moonHit14(b,x,y);G.shake=Math.max(G.shake,7);sfx('boom');cnt('sp_moon');});});});
  },
  karen(){const SP=G.S.SP,a=G.moving?Math.atan2(G.hy,G.hx):aimDir(),pts=[];
   for(let i=0;i<SP.keys;i++)pts.push(Object.assign(cl(G.px+Math.cos(a)*(36+i*SP.gap),G.py+Math.sin(a)*(36+i*SP.gap)),{used:false,i}));
@@ -2107,7 +2107,7 @@ const SPECIAL={
   for(const h of G.hearts){if(!h.dead&&(h.x-G.px)**2+(h.y-G.py)**2<520*520){h.mag=true;h.sp=Math.max(h.sp||0,300);}}
   G.fx.push({k:'twinkle',x:G.px,y:G.py,t:0,dur:1.2});sfx('pull');
   seqAdd(1.4,()=>{const sum=G.paradox?G.paradox.sum:0,n=Math.max(SP.min,1+Math.min(SP.maxExtra,Math.floor(sum/SP.per)));G.paradox=null;G.stat.paradox=n;
-    const bs=G.boss&&!G.boss.dead&&!G.boss.inv?G.boss:null;fireStars(n,SP.r,SP.dmg*pw(),bs);if(bs)cnt('sp_boss_star');});
+    const bs=G.boss&&!G.boss.dead&&!G.boss.inv?G.boss:null;fireStars(n,SP.r,SP.dmg*pw(),bs,2);if(bs)cnt('sp_boss_star');});
  },
 };
 function updKeys(dt){
@@ -2148,7 +2148,7 @@ function o_steam(it,dt){const p=it.p;it.st+=dt;it.tick=(it.tick||0)-dt;if(it.tic
 /* 敵ごとの追加挙動（足止め・投げ・引き寄せ・泡・押し出し衝突） */
 function enemyHook(e,dt){
   if(e.toss){const s=e.toss;s.t+=dt;const q=clamp(s.t/s.dur,0,1);e.vx=e.vy=e.kbx=e.kby=0;e.x=s.x0+(s.x1-s.x0)*q;e.y=s.y0+(s.y1-s.y0)*q;e.z=Math.sin(q*Math.PI)*90;
-    if(q>=1){e.toss=null;e.z=0;aoe(e.x,e.y,s.paa.r,s.paa.dmg,G.op,'special');G.fx.push({k:'paa',x:e.x,y:e.y-14,t:0,dur:.55});sfx('paa');}return;}
+    if(q>=1){e.toss=null;e.z=0;aoe(e.x,e.y,s.paa.r,s.paa.dmg,G.op,'special');tossLand14(e.x,e.y,s.paa.r);G.fx.push({k:'paa',x:e.x,y:e.y-14,t:0,dur:.55});sfx('paa');}return;}
   if(e.march){e.march.t-=dt;if(e.march.t<=0||e.hit2)e.march=null;else{e.vx=e.march.vx;e.vy=e.march.vy;}}
   if(e.stun>0){e.stun-=dt;e.vx=0;e.vy=0;}
   if(e.pullTo){const p=e.pullTo;e.pullTo=null;if(e.type!=='boss'){const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;if(d>4){const s=Math.min(p.s*(isBig(e)?.35:1),d/Math.max(dt,1e-3));e.vx=dx/d*s;e.vy=dy/d*s;}}}
@@ -2161,7 +2161,7 @@ function enemyHook(e,dt){
 /* ================= セーブ・育成 ================= */
 const SAVE_KEY='fzss_save_v2';
 const clone=o=>JSON.parse(JSON.stringify(o));
-const needFor=lv=>Math.round(7+7.2*lv+.7*(lv-1)**2);   // ライブ中Lv→次のLvまでの必要経験値（全モード共通）
+const needFor=lv=>Math.round(Math.round(7+7.2*lv+.7*(lv-1)**2)*(1-(typeof needCut14==='function'?needCut14():0)));   // ライブ中Lv→次のLvまでの必要経験値（全モード共通）
 const recSkill=id=>SK[id].find(s=>s.rec)||SK[id][0];
 function defaultSave(){const s={v:3,coins:0,solo:'amane',form:['amane','karen','yui'],members:{},runs:0};MEMBERS.forEach(m=>s.members[m.id]={exp:0,up:{},open:'auto',osk:null});return s;}
 function loadSave(){
@@ -2282,9 +2282,9 @@ function manaBreak(){
   sfx('barrier');G.shake=Math.max(G.shake,5);
 }
 function fireNote(x,y,a,o){if(G.notes.length>(LITE?70:110))return null;const s=o.spd||330,n=Object.assign({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,hit:new Set(),dist:0,max:2200,tr:[],r:9,bc:0,b:0},o);G.notes.push(n);return n;}
-function fireStars(cnt,r,dmg,first){
+function fireStars(cnt,r,dmg,first,nFirst){
   const picks=[];
-  for(let i=0;i<cnt;i++){let p=null;if(i===0&&first)p={x:first.x,y:first.y,e:first};else p=densest(G.px,G.py,460,r,picks);
+  for(let i=0;i<cnt;i++){let p=null;if(i<(nFirst||1)&&first)p={x:first.x+(i?rand(-14,14):0),y:first.y+(i?rand(-10,10):0),e:first};else p=densest(G.px,G.py,460,r,picks);
     if(!p){const e=G.enemies.length?G.enemies[(Math.random()*G.enemies.length)|0]:null;p=e&&!e.dead?{x:e.x+rand(-30,30),y:e.y+rand(-30,30)}:{x:clamp(G.px+rand(-200,200),20,W-20),y:clamp(G.py+rand(-260,120),20,H-20)};}
     picks.push(p);G.stars.push({x:p.x,y:p.y,t:-i*.14,dur:.45,r,dmg,e:p.e||null});}
   sfx('star');return picks.length;
@@ -5279,6 +5279,175 @@ buildChoices=function(){const out=_buildChoices13.apply(this,arguments);if(typeo
   const reach=G.lv-G.pendLv+1;if(G.wLv<7&&(reach===8||reach===10||reach===12)&&!out.some(o=>o.kind==='w')){
     const i=out.findIndex(o=>o.kind!=='sk'||o.lv>0);out[i<0?0:i]={kind:'w',lv:G.wLv,w:DATA.PICK_W.w};G.stat.wForce=(G.stat.wForce||0)+1;}
   return out;};
+
+</script>
+<script>
+/* =========================================================
+   東京ドーム7種連戦／ボス情報の非表示／NHKホールの櫻井優衣／
+   すくすくまつかれの必要ハート軽減／7人の必殺技強化
+   ========================================================= */
+// ---------- 1. 東京ドーム：7種類を1回シャッフルし、5体＋最後に2体 ----------
+function shuffle14(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}return a;}
+const _initRush14=initRush;
+initRush=function(){_initRush14();if(G.venue.rush!=='dome')return;const o=shuffle14(KINDS7);
+  G.rush.list=[60,120,180,240,300].map((at,i)=>({at,ks:[o[i]]})).concat([{at:360,ks:[o[5],o[6]],finale:true}]);
+  G.rush.i=0;G.rush.warnT=-1;G.rush.order=o;G.rush.finale=[o[5],o[6]];G.rush.seen=[];G.stat.finale=G.rush.finale.slice();G.stat.domeOrder=o.slice();};
+const _bossHp14=bossHp;
+bossHp=function(kind,o){const h=_bossHp14(kind,o);return o&&o.rush==='dome'?h*(o.finale?1.1:1.2):h;};
+const _spawnFruit14=spawnFruit;
+spawnFruit=function(bk,o){const b=_spawnFruit14(bk,o);if(o&&o.rush==='dome'&&G.rush&&G.rush.seen){G.rush.seen.push(bk);b.domeSlot=G.rush.seen.length;}return b;};
+
+// ---------- 2. 会場選択ではボスを伏せる ----------
+const FEAT_FIX14={
+  dome:'6分のボス連戦。1分ごとにボスが1体ずつ登場し、6:00のフィナーレは2体同時に登場。レベルと装備は連戦中もそのまま。',
+  kokuritsu:'屋外の大きな競技場。4:00にボスが7体そろって登場し、7体すべてを静めるとクリア。残り4体以上の間は大技を同時に使うのは2体まで、残り3体になると全員が一斉に大技を使ってくる。'};
+for(const v of VENUES.concat(EXTRA)){if(FEAT_FIX14[v.id])v.feat=FEAT_FIX14[v.id];else v.feat=v.feat.replace(/ボス：[^。]*。/g,'').replace('二段ダッシュの矢印を読んでかわそう。','');}
+if(HARD_TXT.budokan)HARD_TXT.budokan=HARD_TXT.budokan.replace('ちぇりっぱの二段ダッシュ中','ボスの大技中');
+
+// ---------- 3. NHKホールのボス：櫻井優衣 ----------
+BOSSDEF.yuiB={name:'櫻井優衣',col:MB.yui.color,light:lightOf(MB.yui.color),ui:MB.yui.color};
+BSPR.yuiB=(()=>{const cp=im=>{const c=mk(im.width,im.height);c.getContext('2d').drawImage(im,0,0);return c;},S=SPR.yui;
+  return {idle_0:cp(S.idle_0),idle_1:cp(S.idle_1),windup:cp(S.cast),attack:cp(S.cast),hurt:cp(S.hurt),exit:cp(S.hurt)};})();
+VI.nhk.bossKind='yuiB';
+const YB14={sc:1.8,smileN:7,smileR:72,smileSpd:235,smileHit:13,spotW:46,spotR:88,spotFrom:300};
+FRUIT_AI.yuiB=function(e,dt,d,ux,uy){
+  if(e.st==='idle'){idleMove(e,ux,uy,d);if(e.t>(e.ph2?1.7:2.4)&&canAttack(e)){e.st='tele';e.t=0;e.vx=e.vy=0;e.atkN=(e.atkN||0)+1;
+      if(e.atkN%2){yuiSmile14(e,0);if(e.ph2)yuiSmile14(e,.6);e.teleDur=e.ph2?2.3:1.7;}
+      else{yuiSpot14(e,0);if(e.ph2)yuiSpot14(e,.75);e.teleDur=e.ph2?2.3:1.6;}sfx('warn');}}
+  else if(e.st==='tele'){e.vx=e.vy=0;e.kbx=e.kby=0;if(e.t>=e.teleDur){e.st='rest';e.t=0;}}
+  else if(e.st==='rest'){idleMove(e,ux,uy,d);if(e.t>1.1){e.st='idle';e.t=0;}}};
+function ybList(){return G.yb14||(G.yb14=[]);}
+// 七福神スマイル：チャームが周りを回り、一拍止まってから外へ広がる
+function yuiSmile14(e,delay){const n=YB14.smileN,a0=rand(0,TAU)+(delay?Math.PI/n:0);ybList().push({k:'smile',e,t:-delay,a0,n,ch:null,dmg:BOSS_TUNE.dmg.heart*.85});}
+// Spotlight：左右から光が寄り、交差した場所が弾ける
+function yuiSpot14(e,delay){ybList().push({k:'spot',e,t:-delay,tx:null,ty:null,dur:1.35,R:YB14.spotR,dmg:BOSS_TUNE.dmg.lemon,done:false});}
+function updYB14(dt){const L=G.yb14;if(!L||!L.length)return;
+  for(const o of L){o.t+=dt;if(o.t<0)continue;const e=o.e,alive=e&&!e.dead;
+    if(o.k==='smile'){
+      if(!o.ch){if(!alive){o.dead=true;continue;}if(o.t<1.45){o.cx=e.x;o.cy=e.y-30;o.rot=(o.rot||0)+dt*(o.t<1?2.6:0);continue;}
+        o.ch=[];for(let i=0;i<o.n;i++){const a=o.a0+o.rot+i/o.n*TAU;o.ch.push({x:o.cx+Math.cos(a)*YB14.smileR,y:o.cy+Math.sin(a)*YB14.smileR,vx:Math.cos(a)*YB14.smileSpd,vy:Math.sin(a)*YB14.smileSpd,c:i,dead:false});}sfx('pop');}
+      let live=0;for(const c of o.ch){if(c.dead)continue;c.x+=c.vx*dt;c.y+=c.vy*dt;live++;
+        if(G.iframe<=0&&!G.over&&(c.x-G.px)**2+(c.y-G.py+8)**2<(YB14.smileHit+PR*.6)**2){c.dead=true;hurt(o.dmg,'boss');}
+        if(o.t>4.2||c.x<-40||c.x>W+40||c.y<-40||c.y>H+40)c.dead=true;}
+      if(!live)o.dead=true;}
+    else if(o.k==='spot'){
+      if(o.tx==null){if(!alive){o.dead=true;continue;}o.tx=clamp(G.px,40,W-40);o.ty=clamp(G.py,STAGE_Y+40,H-40);sfx('spot');}
+      if(!alive&&!o.done){o.dead=true;continue;}
+      if(!o.done&&o.t>=o.dur){o.done=true;if(!G.over&&G.iframe<=0&&(G.px-o.tx)**2+(G.py-o.ty)**2<(o.R+PR*.5)**2)hurt(o.dmg,'boss');
+        G.fx.push({k:'burst',x:o.tx,y:o.ty,r:o.R,t:0,dur:.45,col:'#ff2e88'});G.fx.push({k:'ring',x:o.tx,y:o.ty,r0:10,r1:o.R*1.2,t:0,dur:.3,col:'#ff2e88',w:8});G.shake=Math.max(G.shake,5);sfx('boom');}
+      if(o.t>=o.dur+.2)o.dead=true;}}
+  G.yb14=L.filter(o=>!o.dead);}
+function drawYB14(g){const L=G.yb14;if(!L||!L.length)return;const on=Math.floor(G.clock*8)%2===0;
+  for(const o of L){if(o.t<0)continue;
+    if(o.k==='smile'){const cols=RAINBOW;
+      if(!o.ch){const beat=o.t>=1;for(let i=0;i<o.n;i++){const a=o.a0+(o.rot||0)+i/o.n*TAU,x=o.cx+Math.cos(a)*YB14.smileR,y=o.cy+Math.sin(a)*YB14.smileR;
+          if(o.t>.55){const p=clamp((o.t-.55)/.9,0,1);g.save();g.globalAlpha=.25+.55*p;g.setLineDash([9,7]);g.lineWidth=3;g.strokeStyle=on&&beat?'#ffffff':'#ff4fa3';g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*240*p,y+Math.sin(a)*240*p);g.stroke();g.setLineDash([]);g.restore();}
+          drawCharm14(g,x,y,cols[i%cols.length],beat&&on);}}
+      else for(const c of o.ch)if(!c.dead)drawCharm14(g,c.x,c.y,cols[c.c%cols.length],false);}
+    else if(o.k==='spot'&&o.tx!=null){const p=clamp(o.t/o.dur,0,1),off=YB14.spotFrom*(1-easeOut(p)),H2=230,w=YB14.spotW;
+      if(!o.done){for(const s of[-1,1]){const x=o.tx+s*off;g.save();g.globalAlpha=.75;g.fillStyle='rgba(255,46,136,.28)';g.fillRect(x-w/2,o.ty-H2,w,H2*2);
+          g.beginPath();g.rect(x-w/2,o.ty-H2,w,H2*2);g.clip();g.strokeStyle='rgba(58,31,92,.55)';g.lineWidth=5;for(let k=-H2*2;k<H2*2;k+=18){g.beginPath();g.moveTo(x-w/2,o.ty+k);g.lineTo(x+w/2,o.ty+k+w);g.stroke();}g.restore();
+          g.setLineDash([10,7]);g.lineWidth=3;g.strokeStyle=on?'#3a1f5c':'#ff2e88';g.strokeRect(x-w/2,o.ty-H2,w,H2*2);g.setLineDash([]);
+          arrowHead(g,x-s*(w/2+10),o.ty,s>0?Math.PI:0,10,'#ff2e88');}
+        // 交点の予告（照準）
+        g.globalAlpha=.35+.45*p;g.fillStyle='rgba(255,46,136,.25)';g.beginPath();g.arc(o.tx,o.ty,o.R,0,TAU);g.fill();g.globalAlpha=1;
+        g.strokeStyle='#3a1f5c';g.lineWidth=5;g.beginPath();g.arc(o.tx,o.ty,o.R,0,TAU);g.stroke();g.strokeStyle=on?'#ffffff':'#ff2e88';g.lineWidth=3;g.stroke();
+        const k=o.R*(1-p);g.strokeStyle='#ff2e88';g.lineWidth=3;g.beginPath();g.arc(o.tx,o.ty,Math.max(4,k),0,TAU);g.stroke();
+        g.beginPath();g.moveTo(o.tx-o.R,o.ty);g.lineTo(o.tx+o.R,o.ty);g.moveTo(o.tx,o.ty-o.R);g.lineTo(o.tx,o.ty+o.R);g.lineWidth=2;g.strokeStyle='rgba(58,31,92,.6)';g.stroke();}}}}
+function drawCharm14(g,x,y,col,flash){x=Math.round(x);y=Math.round(y);g.fillStyle='#3a1f5c';g.fillRect(x-8,y-9,16,18);g.fillStyle=flash?'#ffffff':col;g.fillRect(x-6,y-7,12,14);
+  g.fillStyle='#ffffff';g.fillRect(x-4,y-5,3,3);g.fillStyle='#3a1f5c';g.fillRect(x-2,y-12,4,4);g.fillStyle='#ffd23f';g.fillRect(x-1,y-11,2,2);}
+const _drawBossHazards14=drawBossHazards;
+drawBossHazards=function(g){_drawBossHazards14(g);if(G)drawYB14(g);};
+const _drawFruitBoss14=drawFruitBoss;
+drawFruitBoss=function(g,b){if(b.bk!=='yuiB')return _drawFruitBoss14(g,b);const z=b.z||0,fy=b.y+44-z,t=G.clock;
+  g.fillStyle='rgba(58,31,92,.35)';g.beginPath();g.ellipse(b.x,b.y+44,40,14,0,0,TAU);g.fill();
+  // 足元の金色リング
+  g.strokeStyle='#3a1f5c';g.lineWidth=7;g.beginPath();g.ellipse(b.x,b.y+44,44,15,0,0,TAU);g.stroke();g.strokeStyle='#ffd23f';g.lineWidth=3.5;g.stroke();
+  for(let i=0;i<4;i++){const a=t*2+i*Math.PI/2;g.fillStyle=i%2?'#ffffff':'#fff2a8';g.fillRect(Math.round(b.x+Math.cos(a)*44)-2,Math.round(b.y+44+Math.sin(a)*15)-2,4,4);}
+  if(b.ph2&&!LITE){g.strokeStyle=rgba('#ff2e88',.5+.3*Math.sin(t*8));g.lineWidth=3;g.setLineDash([6,5]);g.beginPath();g.arc(b.x,b.y-10-z,62,0,TAU);g.stroke();g.setLineDash([]);}
+  const mv=Math.hypot(b.vx||0,b.vy||0)>15;let fr=b.st==='tele'||b.st==='pause'?'cast':b.flash>0?'hurt':mv?'run_'+(Math.floor(t*10)%8):(Math.floor(t*3)%2?'idle_1':'idle_0');if(!SPR.yui[fr])fr='idle_0';
+  const al=b.st==='enter'?.5+.5*Math.sin(t*20):1;drawChar(g,'yui',b.x,fy-8*YB14.sc,G.px<b.x,fr,YB14.sc,al);
+  // 頭上のボス表示
+  const ly=Math.round(fy-58*SPR_S*YB14.sc-14);g.font=`900 11px ${FONT}`;g.textAlign='center';const tw=44;g.fillStyle='#3a1f5c';g.fillRect(b.x-tw/2-2,ly-10,tw+4,18);g.fillStyle='#ffd23f';g.fillRect(b.x-tw/2,ly-8,tw,14);
+  g.fillStyle='#3a1f5c';g.fillText('BOSS',b.x,ly+3);g.fillStyle='#ffd23f';g.beginPath();g.moveTo(b.x-5,ly+8);g.lineTo(b.x+5,ly+8);g.lineTo(b.x,ly+13);g.closePath();g.fill();
+  if(b.mark>0)g.drawImage(MARK,b.x+30,b.y-70-z,18,18);};
+
+// ---------- 4. すくすくまつかれ：必要ハートを軽減 ----------
+const SUKU_CUT14=[0,.05,.07,.10,.12,.15];
+function needCut14(){return G&&G.op==='karen'&&G.sk?SUKU_CUT14[Math.min(5,G.sk.sukusuku||0)]||0:0;}
+function relevel14(){if(!G||!G.need)return;G.need=needFor(G.lv);while(G.xp>=G.need){G.xp-=G.need;G.lv++;G.need=needFor(G.lv);G.pendLv++;onLevelUp();}}
+const _setSkill14=setSkill;
+setSkill=function(k,lv){const r=_setSkill14(k,lv);if(k==='sukusuku')relevel14();return r;};
+(()=>{const s=SKI.sukusuku;if(!s)return;s.desc='覚えたときとキャラLvアップ時に、次の数発が大きいマカロンになる。キャラLvアップに必要なハートも減る。';
+  s.lv=s.lv.map((t,i)=>`${t}・必要ハート-${Math.round(SUKU_CUT14[i+1]*100)}％`);})();
+
+// ---------- 5. 7人の必殺技 ----------
+P_SPECIAL.amane.moonDmg*=1.4;
+P_SPECIAL.yui.band=105;
+P_SPECIAL.suzuka.paaR=84;
+P_SPECIAL.noel.min=4;
+KIT.amane.s[1]='大きな三日月で月印を付け、月印から赤い月片が近くの機材へ連鎖。強敵・ボスには月片が集まり、最後に満月が弾けて大ダメージ。';
+KIT.karen.s[1]='発動と同時に一番手前の鍵が鳴って巨大マカロンが落ちる。進行方向の鍵盤を踏むたびに巨大マカロン。最後は全部の鍵が和音で弾け、踏んだ鍵が多いほど和音が強くなる。必殺中も移動できる。';
+KIT.yui.s[1]='左右からスポットが横切って広い範囲の機材を交点へ寄せ、最後の一拍まで引き寄せ続けてから七色の光が弾ける。大型・ボスに最終段が当たると集中ダメージ。';
+KIT.suzuka.s[1]='巨大な曲がったスプーンで正面の機材をすくって左右に放り投げる。着地点で大きく「パァ！」と弾け、周りの機材も外へ押し出して抜け道を作る。ボスには直撃と着地衝撃。';
+KIT.ruka.s[1]='太い歌声が壁から壁へ三拍で反射。最後の拍で、壁の反射点と歌声が敵に当たった地点が一斉に響き、重なった地点で大きなハモり。';
+KIT.mana.s[1]='移動しながら足元を三拍で攻撃。最後に前二拍の位置と今の位置が同時に跳ね、短いバリアを張る。最後の床ドンから10秒間、全ステータスが15％上がる（最大HPの増えた分は一時HP）。';
+KIT.noel.s[1]='遠くのハートを回収し、拾った量に応じて奥の機材へ星を落とす（最低4発）。ボスがいると最初の2発はボスへ。';
+// 天音：満月がボスに当たったら手応えを強く
+function moonHit14(b,x,y){if(b&&b.type==='boss'&&!b.dead){b.flash=Math.max(b.flash||0,.25);G.fx.push({k:'flash',t:0,dur:.12});G.fx.push({k:'txt',x,y:y-70,s:'満月！',col:'#ff3d55',t:0,dur:.8});G.shake=Math.max(G.shake,10);}}
+// かれん：発動直後に手前の鍵が自動で鳴る
+const _spKaren14=SPECIAL.karen;
+SPECIAL.karen=function(){_spKaren14();const k=G.keys;if(!k||!k.pts.length)return;const p=k.pts[0];p.used=true;p.lit=G.clock;p.auto=true;
+  G.throws.push({kind:'bigmac',x0:p.x,y0:p.y,x:p.x,y:p.y,x1:p.x,y1:p.y,t:0,dur:.32,h:-220,dmg:0});sfx('piano',0);cnt('sp_key');};
+function chordMul14(n){return 1+.15*n;}
+updKeys=function(dt){const k=G.keys;if(!k)return;k.t+=dt;const SP=G.S.SP;
+  for(const p of k.pts){if(!p.used&&(p.x-G.px)**2+(p.y-G.py)**2<SP.step*SP.step){p.used=true;p.lit=G.clock;G.throws.push({kind:'bigmac',x0:p.x,y0:p.y,x:p.x,y:p.y,x1:p.x,y1:p.y,t:0,dur:.32,h:-220,dmg:0});sfx('piano',p.i%3);cnt('sp_key');
+      const n=k.pts.filter(q=>q.used).length;G.fx.push({k:'txt',x:p.x,y:p.y-30,s:`♪${n}`,col:MB.karen.color,t:0,dur:.6});}}
+  if(k.t>=k.dur||k.pts.every(p=>p.used)){G.keys=null;const n=k.pts.filter(p=>p.used).length,m=chordMul14(n);G.stat.chordN=n;
+    k.pts.forEach(p=>{aoe(p.x,p.y,SP.endR*(1+.04*n),SP.endDmg*pw()*m,G.op,'special');G.fx.push({k:'burst',x:p.x,y:p.y,r:SP.endR*(1+.04*n),t:0,dur:.4,col:MB.karen.color,heart:true});});
+    const cx=k.pts.reduce((s,p)=>s+p.x,0)/k.pts.length,cy=k.pts.reduce((s,p)=>s+p.y,0)/k.pts.length;
+    G.fx.push({k:'keysEnd',pts:k.pts.map(p=>({x:p.x,y:p.y})),t:0,dur:.5});G.fx.push({k:'txt',x:cx,y:cy-40,s:`和音 ×${m.toFixed(2)}`,col:n>=6?'#ffb020':MB.karen.color,t:0,dur:1});
+    G.shake=Math.max(G.shake,3+n*.6);sfx('chord');cnt('sp_finale');}};
+// 優衣：最後の一拍まで交点へ引き寄せ続ける（プレイヤーの必殺のみ）
+const _spYui14=SPECIAL.yui;
+SPECIAL.yui=function(){const n0=G.fx.length;_spYui14();const f=G.fx.slice(n0).find(f=>f.k==='spotx');if(!f)return;const cx=f.x,cy=f.y,SP=G.S.SP,R=SP.band*2.6;
+  for(let t=.66;t<=1.5;t+=.09)seqAdd(t,()=>{for(const e of G.enemies){if(e.dead||e.type==='boss')continue;const dx=cx-e.x,dy=cy-e.y,d2=dx*dx+dy*dy;if(d2>R*R||d2<18*18)continue;push(e,dx,dy,SP.pull*.55);}});
+  G.fx.push({k:'ring',x:cx,y:cy,r0:R,r1:20,t:0,dur:1.5,col:'#ffffff',w:3});};
+// おすず：着地の衝撃で周りの機材を外へ押し出す
+function tossLand14(x,y,r){const R=r*1.6;for(const e of G.enemies){if(e.dead||e.type==='boss'||e.toss)continue;const dx=e.x-x,dy=e.y-y;if(dx*dx+dy*dy>R*R)continue;
+    const ox=e.x-G.px,oy=e.y-G.py;push(e,ox||dx,oy||dy,isBig(e)?520:760);}
+  G.fx.push({k:'ring',x,y,r0:r*.4,r1:R,t:0,dur:.32,col:MB.suzuka.color,w:6});}
+// るなぴ：必殺の歌声が敵に当たった地点も最後に響く
+const _onNoteHit14=onNoteHit;
+onNoteHit=function(n,e){const r=_onNoteHit14(n,e);if(n.src==='chill'&&G.chillPts&&G.chillPts.length<24){const hp=G.chillHitN||0;
+    if(hp<8&&!G.chillPts.some(p=>(p.x-e.x)**2+(p.y-e.y)**2<60*60)){G.chillPts.push({x:e.x,y:e.y,hit:true});G.chillHitN=hp+1;}}return r;};
+const _spRuka14=SPECIAL.ruka;
+SPECIAL.ruka=function(){G.chillHitN=0;_spRuka14();};
+// まなふぃ：最後の床ドンから10秒間、全ステータス強化
+const MANA_BUFF14={dur:10,k:.15};
+function manaBuff14(){const S=G.S,B=G.mb14;if(B){B.until=G.clock+MANA_BUFF14.dur;return;}const k=MANA_BUFF14.k;
+  const d={apDmg:S.apDmg*k,speed:S.speed*k,magnet:S.magnet*k,spCharge:S.spCharge*k,apCd:S.apCd*k},tmp=Math.round(S.maxHp*k);
+  S.apDmg+=d.apDmg;S.speed+=d.speed;S.magnet+=d.magnet;S.spCharge+=d.spCharge;S.apCd-=d.apCd;S.maxHp+=tmp;G.hp+=tmp;
+  G.mb14={d,tmp,left:tmp,until:G.clock+MANA_BUFF14.dur,lastHp:G.hp};G.tags.push({name:'全ステータスUP 10秒',col:MB.mana.color,t:0,dur:1.6});G.stat.manaBuff=(G.stat.manaBuff||0)+1;}
+function manaBuffEnd14(){const B=G.mb14;if(!B)return;const S=G.S,d=B.d;S.apDmg-=d.apDmg;S.speed-=d.speed;S.magnet-=d.magnet;S.spCharge-=d.spCharge;S.apCd+=d.apCd;S.maxHp-=B.tmp;
+  G.hp=Math.max(1,Math.min(G.hp-B.left,S.maxHp));G.mb14=null;G.fx.push({k:'txt',x:G.px,y:G.py-50,s:'強化おわり',col:'#9aa3c0',t:0,dur:.8});}
+function updManaBuff14(){const B=G.mb14;if(!B)return;if(G.hp<B.lastHp)B.left=Math.max(0,B.left-(B.lastHp-G.hp));B.lastHp=G.hp;if(G.clock>=B.until)manaBuffEnd14();}
+const _spMana14=SPECIAL.mana;
+SPECIAL.mana=function(){_spMana14();seqAdd(1.05,()=>{if(G&&!G.over)manaBuff14();});};
+
+// ---------- 毎フレームの更新と表示 ----------
+const _simulate14=simulate;
+simulate=function(rdt){const r=_simulate14(rdt);if(!G)return r;if(screen==='play'){updYB14(rdt*(G.slow||1));updManaBuff14();}return r;};
+const _drawPlayer14=drawPlayer;
+drawPlayer=function(g){const B=G.mb14;if(B){const left=Math.max(0,B.until-G.clock),t=G.clock,c=MB.mana.color;g.save();g.globalAlpha=.55+.25*Math.sin(t*8);g.strokeStyle=c;g.lineWidth=3;
+    g.beginPath();g.ellipse(G.px,G.py+9,24,10,0,0,TAU);g.stroke();for(let i=0;i<5;i++){const a=t*2.4+i*TAU/5,y=G.py-6-((t*40+i*11)%40);g.fillStyle=i%2?'#ffffff':c;g.fillRect(Math.round(G.px+Math.cos(a)*18)-2,Math.round(y)-2,4,4);}g.restore();}
+  _drawPlayer14(g);
+  if(B){const left=Math.max(0,B.until-G.clock);g.save();g.font=`900 11px ${FONT}`;g.textAlign='center';outText(g,`ALL UP ${left.toFixed(1)}`,G.px,G.py-52,MB.mana.color,4);g.restore();}
+  const k=G.keys;if(k){const n=k.pts.filter(p=>p.used).length;g.save();g.font=`900 12px ${FONT}`;g.textAlign='center';outText(g,`♪${n}/${k.pts.length}　和音 ×${chordMul14(n).toFixed(2)}`,G.px,G.py-52,MB.karen.color,4);g.restore();}};
+// リザルトの文言
+const _showResult14=showResult;
+showResult=function(){_showResult14.apply(this,arguments);try{if(!G.cleared)return;const el=$('resSub');if(G.venue.rush==='dome')el.textContent=el.textContent.replace(/公演成功！.*$/,'公演成功！ ふるーつちゃん7人をすべて静めた');
+  else if(G.venue.bossKind==='yuiB')el.textContent=el.textContent.replace(/公演成功！.*$/,'公演成功！ 櫻井優衣とのステージバトルに勝利');}catch(e){}};
 
 </script>
 </body></html>
