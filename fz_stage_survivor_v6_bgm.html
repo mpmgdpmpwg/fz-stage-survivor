@@ -678,13 +678,14 @@ function getMove(){
 const DATA={
   BASE:{maxHp:120,apDmg:5,apCd:.85,speed:150,magnet:64,spCharge:1},
   MEMBER_BASE:{
-    yui:{type:'バランス型'},
-    amane:{type:'アピール力が高い',apDmg:6},
-    karen:{type:'必殺ゲージが溜まりやすい',spCharge:1.25},
-    suzuka:{type:'最大HPが高い',maxHp:145},
-    ruka:{type:'通常攻撃の間隔が短い',apCd:.72},
-    mana:{type:'移動速度が速い',speed:168},
-    noel:{type:'ハートの回収範囲が広い',magnet:82},
+    // 必殺充填 spCharge は「45秒 ÷ 0%から自然充填で満タンまでの秒数」
+    amane:{type:'アピール力が最も高い・足は最も遅い',maxHp:100,apDmg:6.2,apCd:1.05,speed:118,magnet:48,spCharge:45/60},
+    karen:{type:'必殺を何度も回せる',maxHp:100,apDmg:4.4,apCd:.92,speed:162,magnet:60,spCharge:45/28},
+    yui:{type:'HPと回収に余裕のあるバランス型',maxHp:130,apDmg:4.9,apCd:.85,speed:150,magnet:72,spCharge:45/42},
+    suzuka:{type:'最大HPが高く、押し返しで道を作る',maxHp:175,apDmg:5.2,apCd:.97,speed:132,magnet:56,spCharge:45/45},
+    ruka:{type:'一発は軽く、歌声の手数と反射で攻める',maxHp:105,apDmg:4.1,apCd:.59,speed:157,magnet:60,spCharge:45/46},
+    mana:{type:'必殺以外は高め・特に足が速い',maxHp:145,apDmg:5.6,apCd:.74,speed:195,magnet:76,spCharge:45/75},
+    noel:{type:'回収範囲が最大・早めのレベルアップで補う',maxHp:110,apDmg:4.3,apCd:.94,speed:145,magnet:100,spCharge:45/46},
   },
   BOSS_TIME:180,   // ボス登場（秒）
   SP_TIME:45,      // 本人必殺：充填基準（秒）
@@ -1203,7 +1204,7 @@ function updEnemies(dt){
     e.x+=(e.vx+e.kbx)*dt;e.y+=(e.vy+e.kby)*dt;
     const kf=1-Math.min(1,dt*6);e.kbx*=kf;e.kby*=kf;
     e.x=clamp(e.x,e.r,W-e.r);e.y=clamp(e.y,e.type==='boss'?-60:e.r,H-e.r);
-    if(G.curtains.length)pushOut(e,e.r);
+    if(G.curtains.length||G.walls)pushOut(e,e.r);
     if(!G.over&&!e.toss&&!e.noTouch&&!(e.z>20)&&!e.dead&&d<e.r+PR-2)hurt((e.type==='case'&&e.st==='dash'?12:e.dashing?BOSS_TUNE.dmg.dash:e.dmg*(1+Math.min(G.time,360)/300))*DATA.SOLO.touch,e.type);
   }
 }
@@ -1653,7 +1654,7 @@ const itLv=k=>(G&&G.it[k])||0;
 const itP=k=>{const l=G&&G.it[k];return l?ITI[k].P[l-1]:null;};
 function setItem(k,lv){G.it[k]=Math.min(DATA.ITEM_MAX,lv);if(!G.slots.includes(k))G.slots.push(k);}
 const WL=()=>{const w=DATA.WLV[G.wLv],k=tbv('c_towel','rg');return k?{d:w.d,c:w.c,s:w.s*(1+k)}:w;};
-const cdMul=()=>G.S.apCd/DATA.BASE.apCd*WL().c*(1-tbv('c_rubber','cut'));
+const cdMul=()=>G.S.apCd/((P_NORMAL[G.op]&&P_NORMAL[G.op].cd)||DATA.BASE.apCd)*WL().c*(1-tbv('c_rubber','cut'));
 function every(k,iv,dt,first){if(G.t[k]===undefined)G.t[k]=first??iv;G.t[k]-=dt;if(G.t[k]<=0){G.t[k]=iv;return true;}return false;}
 function addSp(v){const was=G.sp;G.sp=Math.min(1,G.sp+v);if(was<1&&G.sp>=1)G.spFullAt=G.clock;}
 const perp=a=>({x:-Math.sin(a),y:Math.cos(a)});
@@ -2345,7 +2346,7 @@ function applyChoice(o){
 function updPlayer(dt){
   const S=G.S,m=G.over?{x:0,y:0}:getMove(),mag=Math.hypot(m.x,m.y),ox=G.px,oy=G.py,spd=S.speed*(1+(G.spdBuff>0?(itP('fruit')||{spd:.3}).spd:0));
   G.px=clamp(G.px+m.x*spd*dt,PR,W-PR);G.py=clamp(G.py+m.y*spd*dt,PR,H-PR);
-  if(G.curtains.length){const o={x:G.px,y:G.py};pushOut(o,PR);G.px=o.x;G.py=o.y;}
+  if(G.curtains.length||G.walls){const o={x:G.px,y:G.py};pushOut(o,PR);G.px=o.x;G.py=o.y;}
   const moved=Math.hypot(G.px-ox,G.py-oy);if(dt>0){G.pvx+=((G.px-ox)/dt-G.pvx)*.25;G.pvy+=((G.py-oy)/dt-G.pvy)*.25;}
   G.wasMoving=G.moving;G.moving=mag>.12;
   G.running=G.moving&&moved>.01;
@@ -4041,6 +4042,377 @@ drawScreen=function(g){
   const sp=itP('c_sticker');if(sp)box('c_sticker','#c9a0ff',I.page.length/sp.need,`${I.page.length}/${sp.need}`);
   g.restore();
 };
+
+</script>
+<script>
+/* =========================================================
+   ツアー調整・ハード公演・追加公演
+   ========================================================= */
+/* ---------- 公演の流れ：2つのモードを同時に動かす ---------- */
+MODES.combo={
+  start(m,st){st.a={};st.b={};const A=MODES[m.a.m],B=MODES[m.b.m];if(A.start)A.start(m.a,st.a);if(B.start)B.start(m.b,st.b);if(m.a.first!=null)st.a.w=m.a.first;if(m.b.first!=null)st.b.w=m.b.first;},
+  tick(m,st,dt){const A=MODES[m.a.m],B=MODES[m.b.m];if(A.tick)A.tick(m.a,st.a,dt);if(B.tick)B.tick(m.b,st.b,dt);},
+  trickle(m,st){const A=MODES[m.a.m];return A.trickle?A.trickle(m.a,st.a):edgePos();}};
+// 豊洲PIT：前半はキャンディ単体、後半は左右の襲来と同時
+MODES.pitMix={
+  start(m,st){st.w=m.first||4;st.c=m.iv*.5+(m.first||4);st.side='L';},
+  tick(m,st,dt){st.w-=dt;st.c-=dt;
+    if(st.w<=1.1&&!st.warned){st.warned=true;warnSide('LR');}
+    if(st.w<=0){st.w=m.iv;st.warned=false;const n=m.n+Math.floor(G.time/30);burst('L',n,'balloon');burst('R',n,'balloon');
+      if(m.sync){for(const s of['L','R'])for(let i=0;i<m.candy;i++){const p=sidePos(s,.3);spawn('candy',p.x,p.y);}G.stat.pitSync=(G.stat.pitSync||0)+1;}}
+    if(!m.sync&&st.c<=1.1&&!st.cw){st.cw=true;warnSide(st.side,1.3);}
+    if(!m.sync&&st.c<=0){st.c=m.iv;st.cw=false;for(let i=0;i<m.candy;i++){const p=sidePos(st.side,.2);spawn('candy',p.x,p.y);}st.side=st.side==='L'?'R':'L';G.stat.pitSolo=(G.stat.pitSolo||0)+1;}},
+  trickle(){return sidePos(Math.random()<.5?'L':'R',.45);}};
+
+/* ---------- 会場ごとの調整（通常公演） ----------
+   early: 序盤の敵HP(hp)・ハート(xp)・湧き(sp)の倍率と、効く時間(t)
+   roster: 機材の初登場（秒）。書いていない機材は共通の表どおり  */
+const TUNE={
+ creato:{early:{t:60,hp:.62,xp:1.4,sp:1.5},hp:.85,touch:.8,
+   roster:{balloon:25,drone:72,cable:66,case:95,robot:125,mic:999,speaker:999,smoke:999},
+   plan:[{t:0,m:'stage'},{t:105,m:'combo',a:{m:'stage'},b:{m:'both',iv:13}}]},
+ liquid:{early:{t:55,hp:.66,xp:1.35,sp:1.45},hp:.9,touch:.85,
+   roster:{drone:60,cable:66,case:88,robot:112,mic:135,speaker:150,smoke:999},
+   plan:[{t:0,m:'alt',sw:10},{t:105,m:'combo',a:{m:'alt',sw:8},b:{m:'sides',iv:10}}]},
+ cube:{early:{t:45,hp:.8,xp:1.3,sp:1.25},
+   plan:[{t:0,m:'column',iv:6.5},{t:105,m:'combo',a:{m:'column',iv:5},b:{m:'both',iv:12}}]},
+ pit:{early:{t:45,hp:.8,xp:1.25,sp:1.2},roster:{candy:999},
+   plan:[{t:0,m:'pitMix',iv:9,n:6,candy:1,first:5},{t:105,m:'pitMix',iv:7.5,n:7,candy:1,sync:true}]},
+ hatch:{early:{t:40,hp:.85,xp:1.2,sp:1.15},
+   plan:[{t:0,m:'ring',iv:9,n:16},{t:105,m:'combo',a:{m:'ring',iv:7.5,n:22},b:{m:'both',iv:15,first:6.25}}]},
+ taiikukan:{early:{t:40,hp:.85,xp:1.2,sp:1.15},
+   plan:[{t:0,m:'cross',sw:9},{t:105,m:'combo',a:{m:'cross',sw:7},b:{m:'sides',iv:11}}]},
+ budokan:{early:{t:40,hp:.85,xp:1.15,sp:1.1},
+   plan:[{t:0,m:'ring',iv:8,n:18},{t:70,m:'ring',iv:7,n:22},{t:105,m:'combo',a:{m:'ring',iv:6.5,n:24},b:{m:'both',iv:13,first:5.75}}]},
+ ssa:{early:{t:40,hp:.85,xp:1.15,sp:1.1},
+   plan:[{t:0,m:'sides',iv:7.5},{t:105,m:'combo',a:{m:'sides',iv:6},b:{m:'cross',sw:9}}]},
+ dome:{early:{t:30,hp:.9,xp:1.1,sp:1.1}},
+};
+for(const id in TUNE){const v=VI[id],T=TUNE[id];if(!v)continue;if(T.plan)v.plan=T.plan;if(T.hp)v.hp=T.hp;}
+
+/* ---------- 公演の開始：会場の写しを作って、その公演用の設定を載せる ---------- */
+let LIVE_DIFF='normal';
+const _newGame7=newGame;
+newGame=function(id,vid){
+  _newGame7(id,vid);
+  const base=G.venue,T=TUNE[base.id]||{},hard=LIVE_DIFF==='hard'&&canHard(base.id);
+  const v=Object.assign({},base);v.base=base;v.tune=T;v.hard=hard;v._sp0=base.spawn;
+  if(hard){const H=HARD[base.id]||{};if(H.plan)v.plan=H.plan;v.hp=base.hp*(H.hp||1.2);v._sp0=base.spawn*(H.sp||1.15);v.boss=Object.assign({},base.boss,{hp:(base.boss&&base.boss.hp||1)*(H.bossHp||1.2)});v.hardCfg=H;
+    if(H.events)v.events=H.events;}
+  G.venue=v;G.hard=hard;G.events=v.events.concat(v.rush?[]:DEFAULT_EVENTS).sort((p,q)=>p[0]-q[0]);
+};
+// 序盤の敵HPとハート
+const _spawn7=spawn;
+spawn=function(type,x,y){
+  const e=_spawn7(type,x,y);const v=G.venue,T=v&&v.tune;if(!T||type==='boss')return e;
+  if(T.early&&G.time<T.early.t){e.hp*=T.early.hp;e.mhp=e.hp;const x2=e.xp*T.early.xp;e.xp=Math.floor(x2)+(Math.random()<x2%1?1:0);}
+  if(T.touch)e.dmg*=T.touch;
+  return e;
+};
+// 機材の初登場の時間を会場ごとに
+const _pickType7=pickType;
+pickType=function(){const R=G.venue&&G.venue.tune&&G.venue.tune.roster;if(!R)return _pickType7();const keep=[];
+  for(const row of SPT){if(R[row[0]]!=null){keep.push([row,row[1]]);row[1]=R[row[0]];}}
+  try{return _pickType7();}finally{for(const[row,f]of keep)row[1]=f;}};
+// 序盤の湧きを少し多めに（倒してハートを拾いやすく）
+const _tourDirector7=tourDirector;
+tourDirector=function(dt){const v=G.venue,T=v.tune;let m=1;if(T&&T.early)m=G.time<T.early.t*.6?T.early.sp:G.time<T.early.t?1+(T.early.sp-1)*(1-(G.time-T.early.t*.6)/(T.early.t*.4)):1;
+  v.spawn=(v._sp0||v.spawn)*m;_tourDirector7(dt);hardBossWaves(dt);};
+
+/* =========================================================
+   追加公演（3会場）
+   ========================================================= */
+const EXTRA=[
+ {id:'hibiya',extra:true,req:'cube',bossKind:'ball',ne:['kmirror','pillow'],name:'日比谷野音',motif:'夏祭りジッパー',
+  feat:'夜の野外ステージ。ときどき風が吹き、落ちたハートと軽い機材が風下へ流れる。提灯の揺れと床の矢印で風向きが先に分かる。風下にたまったハートをまとめて回収しよう。ボス：巨大ミラーボール。',
+  W:1560,H:1180,stageY:170,deco:'hibiya',spawn:1.02,hp:1.02,
+  floor:{line:'#a98f6a',a:'#d6c3a2',b:'#e0cfb1'},stage:{a:'#ffd29a',b:'#ffe3bd',line:'#d9a35a'},
+  events:[[47,'curtain'],[116,'curtain'],[150,'curtain']],
+  plan:[{t:0,m:'both',iv:10},{t:105,m:'combo',a:{m:'both',iv:8},b:{m:'stage'}}],
+  boss:{n1:5,n2:7,w1:.46,w2:.58,tele:1.35,hp:1.05}},
+ {id:'nhk',extra:true,req:'taiikukan',bossKind:'grape',ne:['kmirror','pillow','candy','wagon'],name:'NHKホール',motif:'STORY',
+  feat:'優衣のソロ公演『STORY』がモチーフ。床をスポットライトがゆっくり動き、光の中にいる間は必殺ゲージが1.5倍の速さで溜まる。光の中で粘るか、早めに抜けて機材をかわすか。ボス：ぐれっぱ。',
+  W:1300,H:1520,stageY:180,deco:'nhk',spawn:1.08,hp:1.12,
+  floor:{line:'#a8784e',a:'#d9b48a',b:'#e3c29d'},stage:{a:'#ffd6e0',b:'#ffe6ec',line:'#e3a3b4'},
+  events:[[47,'curtain'],[116,'curtain'],[150,'curtain']],
+  plan:[{t:0,m:'column',iv:7},{t:105,m:'combo',a:{m:'column',iv:5.5},b:{m:'ring',iv:10,n:18}}],
+  boss:{n1:6,n2:8,w1:.5,w2:.62,tele:1.3,hp:1.15}},
+ {id:'messe',extra:true,req:'dome',bossKind:'cherry',ne:['kmirror','pillow','candy','wagon'],name:'幕張メッセ',motif:'フェス公演',
+  feat:'3つのホールを通路でつないだフェス会場。シャッターが定期的に開け閉めされ、近道が入れ替わる（黄色いランプの点滅が合図）。真ん中の細い通路はいつでも通れる。通路に機材を誘い込もう。ボス：ちぇりっぱ。',
+  W:1920,H:1400,stageY:170,deco:'messe',spawn:1.12,hp:1.25,
+  floor:{line:'#8f979c',a:'#c4cacd',b:'#ced3d6'},stage:{a:'#ffe08a',b:'#fff0bf',line:'#e3b94a'},
+  events:[[150,'curtain']],
+  plan:[{t:0,m:'alt',sw:10},{t:105,m:'combo',a:{m:'alt',sw:8},b:{m:'cross',sw:12}}],
+  boss:{n1:7,n2:9,w1:.5,w2:.62,tele:1.4,hp:1.3}},
+];
+EXTRA.forEach((v,k)=>{v.i=100+k;VI[v.id]=v;});
+Object.assign(TUNE,{hibiya:{early:{t:40,hp:.85,xp:1.15,sp:1.15}},nhk:{early:{t:40,hp:.85,xp:1.15,sp:1.15}},messe:{early:{t:35,hp:.9,xp:1.1,sp:1.1}}});
+if(typeof BGSTYLE!=='undefined'){Object.assign(BGSTYLE,{hibiya:'plaza',nhk:'parquet',messe:'concrete'});Object.assign(BGSIGN,{hibiya:'HIBIYA YAON',nhk:'NHK HALL',messe:'MAKUHARI MESSE'});}
+
+/* =========================================================
+   ハード公演
+   ========================================================= */
+const HARD={
+ creato:{plan:[{t:0,m:'combo',a:{m:'stage'},b:{m:'both',iv:15}},{t:90,m:'combo',a:{m:'column',iv:6},b:{m:'both',iv:9}}],wave:'both'},
+ liquid:{plan:[{t:0,m:'alt',sw:8},{t:60,m:'combo',a:{m:'alt',sw:7},b:{m:'sides',iv:9}},{t:120,m:'combo',a:{m:'alt',sw:6},b:{m:'both',iv:10}}],wave:'LRalt'},
+ cube:{plan:[{t:0,m:'column',iv:5.5},{t:70,m:'combo',a:{m:'column',iv:4.5},b:{m:'ring',iv:10,n:16}},{t:130,m:'combo',a:{m:'column',iv:4},b:{m:'both',iv:9}}],wave:'T'},
+ pit:{plan:[{t:0,m:'pitMix',iv:8,n:6,candy:1,first:4},{t:55,m:'pitMix',iv:7,n:7,candy:1,sync:true},{t:110,m:'pitMix',iv:5.6,n:8,candy:2,sync:true}],wave:'pit'},
+ hatch:{plan:[{t:0,m:'ring',iv:8,n:18},{t:70,m:'combo',a:{m:'ring',iv:6.5,n:24},b:{m:'both',iv:12}},{t:130,m:'combo',a:{m:'ring',iv:5.8,n:28},b:{m:'cross',sw:9}}],wave:'ring'},
+ taiikukan:{plan:[{t:0,m:'cross',sw:7.5},{t:70,m:'combo',a:{m:'cross',sw:6},b:{m:'sides',iv:9}},{t:130,m:'combo',a:{m:'cross',sw:5.5},b:{m:'both',iv:9}}],wave:'cross'},
+ budokan:{plan:[{t:0,m:'ring',iv:7,n:22},{t:70,m:'combo',a:{m:'ring',iv:6,n:26},b:{m:'both',iv:11}},{t:130,m:'combo',a:{m:'ring',iv:5.5,n:28},b:{m:'cross',sw:9}}],cherryRows:true},
+ ssa:{plan:[{t:0,m:'sides',iv:6},{t:70,m:'combo',a:{m:'sides',iv:5},b:{m:'cross',sw:8}},{t:130,m:'combo',a:{m:'sides',iv:4.5},b:{m:'both',iv:9}}],wave:'B'},
+ dome:{plan:[...Array(16)].map((_,i)=>({t:i*30,m:'combo',a:{m:['both','column','ring'][i%3],iv:[6,4.5,6][i%3]-Math.min(1.5,i*.1),n:22+Math.min(8,i)},b:{m:['cross','both','alt'][i%3],sw:9,iv:10}})),wave:'both',hp:1.15,bossHp:1.15},
+ hibiya:{plan:[{t:0,m:'both',iv:8.5},{t:90,m:'combo',a:{m:'both',iv:7},b:{m:'stage'}},{t:140,m:'combo',a:{m:'both',iv:6},b:{m:'alt',sw:8}}],wave:'wind',wind:{calm:[7,9],blow:5.5,pow:1.35}},
+ nhk:{plan:[{t:0,m:'column',iv:6},{t:90,m:'combo',a:{m:'column',iv:5},b:{m:'ring',iv:9,n:20}},{t:140,m:'combo',a:{m:'column',iv:4.5},b:{m:'cross',sw:9}}],wave:'T',spot:1.5},
+ messe:{plan:[{t:0,m:'alt',sw:8},{t:90,m:'combo',a:{m:'alt',sw:7},b:{m:'cross',sw:10}},{t:140,m:'combo',a:{m:'alt',sw:6},b:{m:'both',iv:9}}],wave:'LRalt',shutter:11},
+};
+const HARD_TXT={creato:'舞台側と左右の波が重なり、終盤は列も下りてくる。',liquid:'左右の切り返しが速く、奥のドローンも重なる。',cube:'列の間隔が短く、包囲も重なる。',pit:'倍々キャンディと左右の襲来が重なる回数が増える。',hatch:'包囲のすき間が狭く、左右の波も重なる。',taiikukan:'縦横の切り替えが速く、奥からも来る。',budokan:'ちぇりっぱの二段ダッシュ中、逃げ先の片側から機材の列が来る（床の予告で空いている方が分かる）。',ssa:'側面とドローンの波が速く、上下の波も重なる。',dome:'1分ごとのボスとフィナーレに、雑魚の波が重なる。',hibiya:'風が強く、吹く間隔も短い。',nhk:'光が速く動き、包囲も重なる。',messe:'シャッターの切り替えが速く、左右の波も重なる。'};
+function normalCleared(id){const v=VI[id];if(!v)return false;return v.extra?!!(SAVE.extra&&SAVE.extra[id]):!!SAVE.tour.cleared[id];}
+function canHard(id){const v=VI[id];return !!v&&v.rush!=='endless'&&normalCleared(id);}
+// ボス戦中も波が重なる（ハード）
+function hardBossWaves(dt){
+  if(!G.hard)return;const v=G.venue,H=v.hardCfg||{},bs=liveBosses();if(!bs.length||G.over)return;
+  G.hbw=(G.hbw??6)-dt;
+  if(G.hbw<=1.3&&!G.hbwWarn){G.hbwWarn=true;G.hbwSide=G.hbwSide==='L'?'R':'L';const k=H.wave==='both'||H.wave==='pit'?'LR':H.wave==='cross'?'TB':H.wave==='ring'?'ring':H.wave==='T'?'T':H.wave==='B'?'B':G.hbwSide;warnSide(k);G.hbwK=k;}
+  if(G.hbw<=0){G.hbw=v.rush?10:8.5;G.hbwWarn=false;const k=G.hbwK||'L',n=Math.min(14,6+Math.floor(G.time/40));
+    if(k==='ring'){const R=Math.min(340,Math.hypot(VW,VH)/2-20),gap=rand(0,TAU);for(let i=0;i<20;i++){const a=i/20*TAU;if(Math.abs(angDiff(a,gap))<.5)continue;spawn('penlight',clamp(G.px+Math.cos(a)*R,15,W-15),clamp(G.py+Math.sin(a)*R,15,H-15));}G.gapHint={a:gap,t:0,dur:1.6};}
+    else{const sides=k==='LR'?['L','R']:k==='TB'?['T','B']:[k];for(const s of sides)burst(s,n,'balloon');if(H.wave==='pit')for(const s of sides){const p=sidePos(s,.3);spawn('candy',p.x,p.y);}}
+    G.stat.hardWave=(G.stat.hardWave||0)+1;}
+}
+// 武道館ハード：ちぇりっぱの二段ダッシュ中、逃げ先の片側から列
+const _cherry8=FRUIT_AI.cherry;
+FRUIT_AI.cherry=function(e,dt,d,ux,uy){const st0=e.st,step0=e.step;_cherry8(e,dt,d,ux,uy);
+  if(G.hard&&G.venue.hardCfg&&G.venue.hardCfg.cherryRows&&st0==='idle'&&e.st==='tele'&&e.step===1){
+    const a=e.da,side=Math.random()<.5?1:-1,px=-Math.sin(a)*side,py=Math.cos(a)*side;   // 列が来る側
+    G.rowWarn={x:G.px,y:G.py,a,side,t:0,dur:1.9};
+    seqAdd(.55,()=>{if(G.over)return;const cx=G.px+px*300,cy=G.py+py*300,n=9;for(let i=0;i<n;i++){const off=(i-(n-1)/2)*38,x=clamp(cx+Math.cos(a)*off,15,W-15),y=clamp(cy+Math.sin(a)*off,15,H-15),m=spawn('penlight',x,y);m.march={vx:-px*120,vy:-py*120,t:4.5};}G.stat.cherryRows=(G.stat.cherryRows||0)+1;sfx('warn');});}
+};
+
+/* =========================================================
+   会場の仕掛け：風（日比谷）・スポットライト（NHK）・シャッター（幕張）
+   ========================================================= */
+const LIGHT_T=['penlight','puff','balloon','candyS','cable','kmirror'];
+function windCfg(){const H=G.hard&&G.venue.hardCfg&&G.venue.hardCfg.wind;return{calm:H?H.calm:[11,14],blow:H?H.blow:4.5,pow:H?H.pow:1};}
+function updWind(dt){
+  const c=windCfg();if(!G.wind)G.wind={st:'calm',t:0,next:9,dir:1};const w=G.wind;w.t+=dt;
+  if(w.st==='calm'&&w.t>=w.next){w.st='warn';w.t=0;w.dir=Math.random()<.5?-1:1;sfx('warn');}
+  else if(w.st==='warn'&&w.t>=2.2){w.st='blow';w.t=0;G.stat.wind=(G.stat.wind||0)+1;}
+  else if(w.st==='blow'){const k=Math.min(1,w.t/.4)*Math.min(1,(c.blow-w.t)/.5)*c.pow;
+    for(const h of G.hearts){if(h.mag)continue;h.x=clamp(h.x+w.dir*120*k*dt,8,W-8);h.y+=Math.sin(G.clock*3+h.x*.01)*10*k*dt;}
+    for(const e of G.enemies){if(e.dead||e.type==='boss'||!LIGHT_T.includes(e.type))continue;e.x=clamp(e.x+w.dir*95*k*dt,e.r,W-e.r);}
+    if(w.t>=c.blow){w.st='calm';w.t=0;w.next=rand(c.calm[0],c.calm[1]);}}
+}
+function spotPos(t){const v=G.venue,sp=G.hard&&v.hardCfg&&v.hardCfg.spot||1,f=sp*.1;return{x:v.W/2+Math.sin(t*f*1.3)*v.W*.32,y:v.stageY+(v.H-v.stageY)*.5+Math.sin(t*f*2.1+1.2)*(v.H-v.stageY)*.32,r:125};}
+function updSpot(dt){const s=spotPos(G.time);G.spot=s;const inS=(G.px-s.x)**2+(G.py-s.y)**2<s.r*s.r;G.inSpot=inS;
+  if(inS&&!G.over&&G.sp<1){const was=G.sp;G.sp=Math.min(1,G.sp+dt*G.S.spCharge/DATA.SP_TIME*.5);if(was<1&&G.sp>=1)G.spFullAt=G.clock;G.stat.spotT=(G.stat.spotT||0)+dt;}}
+// 幕張：縦の壁2枚。上下の大きな出入口がシャッター、真ん中の細い通路はいつも開いている
+function messeWalls(v){const th=48,y0=v.stageY,span=v.H-y0,list=[];
+  for(const x of[v.W/3,v.W*2/3]){const gx=x-th/2,top={y:y0+span*.12,h:160},mid={y:y0+span*.5-45,h:90},bot={y:y0+span*.8,h:160};
+    list.push({x:gx,y:y0,w:th,h:top.y-y0,k:'wall'},{x:gx,y:top.y+top.h,w:th,h:mid.y-(top.y+top.h),k:'wall'},{x:gx,y:mid.y+mid.h,w:th,h:bot.y-(mid.y+mid.h),k:'wall'},{x:gx,y:bot.y+bot.h,w:th,h:v.H-(bot.y+bot.h),k:'wall'});
+    list.push({x:gx,y:top.y,w:th,h:top.h,k:'shutter',pos:'top',wx:x,open:true,anim:1},{x:gx,y:bot.y,w:th,h:bot.h,k:'shutter',pos:'bot',wx:x,open:false,anim:0});
+    list.push({x:gx,y:mid.y,w:th,h:mid.h,k:'gap',wx:x});}
+  return list;}
+function updShutters(dt){
+  const iv=G.hard&&G.venue.hardCfg&&G.venue.hardCfg.shutter||16;if(!G.walls)return;G.shT=(G.shT??iv)-dt;
+  if(G.shT<=3&&!G.shWarn){G.shWarn=true;sfx('warn');}
+  if(G.shT<=0){G.shT=iv;G.shWarn=false;for(const s of G.walls)if(s.k==='shutter')s.open=!s.open;G.stat.shutter=(G.stat.shutter||0)+1;sfx('slam');}
+  for(const s of G.walls)if(s.k==='shutter')s.anim=clamp(s.anim+(s.open?dt:-dt)/.45,0,1);
+}
+function blocking(s){return s.k==='wall'||(s.k==='shutter'&&s.anim<.5);}
+const _pushOut8=pushOut;
+pushOut=function(o,r){_pushOut8(o,r);if(!G.walls)return;
+  for(const c of G.walls){if(!blocking(c))continue;const nx=clamp(o.x,c.x,c.x+c.w),ny=clamp(o.y,c.y,c.y+c.h),dx=o.x-nx,dy=o.y-ny,d2=dx*dx+dy*dy;if(d2>=r*r)continue;
+    if(d2>1e-4){const d=Math.sqrt(d2);o.x=nx+dx/d*r;o.y=ny+dy/d*r;}else{const l=o.x-c.x,ri=c.x+c.w-o.x;o.x=l<ri?c.x-r:c.x+c.w+r;}}};
+const _reflectRects8=reflectRects;
+reflectRects=function(n){if(_reflectRects8(n))return true;if(!G.walls)return false;
+  for(const c of G.walls){if(!blocking(c))continue;const nx=clamp(n.x,c.x,c.x+c.w),ny=clamp(n.y,c.y,c.y+c.h),dx=n.x-nx,dy=n.y-ny,d2=dx*dx+dy*dy;if(d2>=n.r*n.r)continue;
+    if(d2>1e-4){const d=Math.sqrt(d2),ux=dx/d,uy=dy/d,dot=n.vx*ux+n.vy*uy;if(dot<0){n.vx-=2*dot*ux;n.vy-=2*dot*uy;}n.x=nx+ux*n.r;n.y=ny+uy*n.r;}else n.vx=-n.vx;return true;}
+  return false;};
+function hallOf(x){return x<G.venue.W/3?0:x<G.venue.W*2/3?1:2;}
+// 壁の向こうにいるプレイヤーを追うとき、機材は開いている出入口へ回り込む
+function steerWalls(dt){if(!G.walls)return;const ph=hallOf(G.px);
+  for(const e of G.enemies){if(e.dead||e.type==='boss'||e.march)continue;const eh=hallOf(e.x);if(eh===ph)continue;const wx=G.venue.W*(ph>eh?eh+1:eh)/3;
+    let best=null,bd=1e9;for(const s of G.walls){if((s.k==='gap'||(s.k==='shutter'&&s.anim>.5))&&Math.abs(s.wx-wx)<1){const cy=s.y+s.h/2,dd=Math.abs(cy-e.y)+Math.abs(cy-G.py)*.5;if(dd<bd){bd=dd;best=s;}}}
+    if(best&&Math.abs(e.x-wx)<140){const cy=best.y+best.h/2;if(Math.abs(cy-e.y)>best.h*.3)e.y+=Math.sign(cy-e.y)*e.spd*.9*dt;}}}
+
+const _simulate8=simulate;
+simulate=function(rdt){const r=_simulate8(rdt);
+  if(G&&screen==='play'&&!G.over){const id=G.venue.base?G.venue.base.id:G.venue.id,dt=rdt*(G.slow||1);
+    if(id==='hibiya')updWind(dt);if(id==='nhk')updSpot(dt);if(id==='messe'){updShutters(dt);steerWalls(dt);}
+    if(G.rowWarn){G.rowWarn.t+=dt;if(G.rowWarn.t>G.rowWarn.dur)G.rowWarn=null;}}
+  return r;};
+// 公演開始時に壁を置く
+const _newGame8=newGame;
+newGame=function(id,vid){_newGame8(id,vid);G.walls=(G.venue.base||G.venue).id==='messe'?messeWalls(G.venue):null;if(G.walls){G.px=G.venue.W/2;G.py=G.venue.stageY+(G.venue.H-G.venue.stageY)*.62;}};
+
+/* ---------- 置き場所の判定に壁を足す ---------- */
+function inWall14(x,y,m){if(!G||!G.walls)return false;for(const c of G.walls){if((c.k==='wall'||c.k==='shutter')&&x>c.x-m&&x<c.x+c.w+m&&y>c.y-m&&y<c.y+c.h+m)return true;}return false;}
+if(typeof chestFree==='function'){const _cf=chestFree;chestFree=function(x,y){return _cf(x,y)&&!inWall14(x,y,50);};}
+if(typeof free14==='function'){const _f14=free14;free14=function(x,y){return _f14(x,y)&&!inWall14(x,y,46);};}
+
+/* =========================================================
+   セーブ・解放・記録
+   ========================================================= */
+function fixSave8(){if(!SAVE)return;if(!SAVE.hard||typeof SAVE.hard!=='object')SAVE.hard={};if(!SAVE.extra||typeof SAVE.extra!=='object')SAVE.extra={};if(SAVE.diff!=='hard')SAVE.diff='normal';if(SAVE.venue&&!VI[SAVE.venue])SAVE.venue=VENUES[0].id;}
+fixSave8();
+const _loadSave8=loadSave;loadSave=function(){const r=_loadSave8.apply(this,arguments);try{fixSave8();}catch(e){}return r;};
+const _venueUnlocked8=venueUnlocked;
+venueUnlocked=function(id){if(id==='endless')return true;const v=VI[id];if(v&&v.extra)return !!(SAVE.tour.devOpen||SAVE.tour.cleared[v.req]);return _venueUnlocked8(id);};
+const _startLive8=startLive;
+startLive=function(){fixSave8();LIVE_DIFF=SAVE.diff==='hard'&&canHard(SAVE.venue)?'hard':'normal';return _startLive8();};
+const _finishRun8=finishRun;
+finishRun=function(){
+  if(G.rewarded)return G.reward;const v=G.venue,id=(v.base||v).id,isX=!!v.extra,prev=SAVE.tour.cleared[id],prevCopy=prev?Object.assign({},prev):undefined;
+  const r=_finishRun8();
+  if(G.cleared&&(G.hard||isX)){if(prevCopy===undefined)delete SAVE.tour.cleared[id];else SAVE.tour.cleared[id]=prevCopy;
+    const book=G.hard?SAVE.hard:SAVE.extra,old=book[id],rec=old?Object.assign({},old):{n:0};rec.n=(rec.n||0)+1;rec.by=rec.by||G.op;rec.best=Math.max(rec.best||0,G.lv);book[id]=rec;
+    r.first=!old;r.unlocked=null;r.next=null;saveSave();}
+  r.hard=!!G.hard;r.extra=isX;
+  // このクリアで開いたもの
+  r.opened=[];if(G.cleared&&!G.hard&&r.first){r.opened.push(`ハード公演「${v.name}」`);for(const x of EXTRA)if(x.req===id)r.opened.push(`追加公演「${x.name}」`);}
+  return r;};
+const _showResult8=showResult;
+showResult=function(){_showResult8.apply(this,arguments);try{const rw=G.reward||finishRun(),c=G.cleared;
+  if(G.hard||G.venue.extra){$('resSub').textContent=`${G.venue.name}${G.hard?'（ハード）':'（追加公演）'}　`+(c?`公演成功！ ${G.venue.bossKind==='ball'?'巨大ミラーボール':BOSSDEF[G.venue.bossKind].name}を静めた`:'公演中断… もう一度ステージへ');}
+  if(rw.opened&&rw.opened.length){const rr=$('resSub').parentNode.querySelector('.unlockLine')?.parentNode||$('resSub').parentNode;for(const t of rw.opened){const ul=document.createElement('div');ul.className='unlockLine';ul.textContent=`NEW! ${t}が選べるようになった！`;rr.appendChild(ul);}}}catch(e){}};
+
+/* =========================================================
+   会場選択：追加公演タブ・ハード表示／メンバー選択：通常・ハード
+   ========================================================= */
+(function(){const tabs=$('venTabs');if(tabs&&!tabs.querySelector('[data-m="extra"]')){const b=document.createElement('button');b.dataset.m='extra';b.textContent='追加公演';tabs.insertBefore(b,tabs.children[1]);b.onclick=()=>{sfx('tap');openVenues('extra');};}
+  const st=document.createElement('style');st.textContent=`
+  #venTabs button{font-size:12.5px}
+  .ven .hardSt{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:900;padding:1px 7px;border-radius:999px;background:#3a1f5c;color:#fff}
+  .ven .hardSt.ok{background:#ff3d5a}
+  .diffRow{display:flex;gap:8px;margin:10px 0 2px}
+  .diffRow button{flex:1;border:3px solid var(--ink,#3a1f5c);border-radius:14px;background:#fff;font-weight:900;font-size:15px;padding:8px 4px;color:#3a1f5c;box-shadow:0 4px 0 #3a1f5c}
+  .diffRow button.on{background:#3a1f5c;color:#fff}
+  .diffRow button.hard.on{background:#ff3d5a;border-color:#3a1f5c}
+  .diffRow button:disabled{opacity:.45}
+  .diffNote{font-size:11.5px;font-weight:700;color:#5b3f86;margin:4px 2px 0;line-height:1.45}
+  .xNote{font-size:12px;font-weight:800;color:#5b3f86;padding:6px 10px}`;document.head.appendChild(st);})();
+const _openVenues8=openVenues;
+openVenues=function(mode){
+  if(!mode&&VI[SAVE.venue]&&VI[SAVE.venue].extra)mode='extra';
+  if(mode==='extra'){venMode='extra';_openVenues8('tour');venMode='extra';fixTabLabels();
+    document.querySelectorAll('#venTabs button').forEach(b=>b.classList.toggle('on',b.dataset.m==='extra'));renderExtra();return;}
+  _openVenues8(mode);addHardBadges();fixTabLabels();
+};
+function fixTabLabels(){const b=document.querySelector('#venTabs [data-m="extra"]');if(b)b.textContent='追加公演';}
+function addHardBadges(){if(venMode!=='tour')return;const cards=[...$('venList').children];VENUES.forEach((v,i)=>{const b=cards[i];if(!b)return;const st=b.querySelector('.st');if(!st||!normalCleared(v.id))return;const h=document.createElement('span');h.className='hardSt'+(SAVE.hard[v.id]?' ok':'');h.textContent=SAVE.hard[v.id]?'ハード クリア済':'ハード 挑戦できる';st.after(h);});}
+function renderExtra(){
+  const L=$('venList');L.innerHTML='';const bar=$('tourBar');bar.style.display='';bar.innerHTML='';const tx=document.createElement('span');const nc=EXTRA.filter(v=>SAVE.extra[v.id]).length;tx.textContent=`追加公演 クリア ${nc} / ${EXTRA.length}`;bar.appendChild(tx);
+  const note=document.createElement('div');note.className='xNote';note.textContent='ライブツアーの会場をクリアすると開く特別公演。クリア記録はツアーとは別に残ります。';L.appendChild(note);
+  for(const v of EXTRA){const open=venueUnlocked(v.id),clr=!!SAVE.extra[v.id],b=document.createElement('button');b.className='ven'+(open?'':' locked')+(v.id===SAVE.venue?' cur':'');
+    const pv=document.createElement('div');pv.className='pv';pv.appendChild(venuePreview(v,84));b.appendChild(pv);
+    const t=document.createElement('div');t.className='vt';t.innerHTML='<div class="no"></div><div class="nm"></div><div class="mo"></div><div class="ft"></div><span class="st"></span>';
+    t.querySelector('.no').textContent='追加公演';t.querySelector('.nm').textContent=v.name;t.querySelector('.mo').textContent=v.motif;t.querySelector('.ft').textContent=open?v.feat:`${VI[v.req].name}をクリアすると開く`;
+    const st=t.querySelector('.st');if(clr){st.className='st ok';st.textContent=`クリア済 ・ ${MB[SAVE.extra[v.id].by]?MB[SAVE.extra[v.id].by].short+'で初クリア':''}`;}else if(open){st.className='st go';st.textContent='挑戦できる';}else{st.className='st lock';st.textContent='未解放';}
+    if(clr){const h=document.createElement('span');h.className='hardSt'+(SAVE.hard[v.id]?' ok':'');h.textContent=SAVE.hard[v.id]?'ハード クリア済':'ハード 挑戦できる';st.after(h);}
+    b.appendChild(t);b.onclick=()=>{if(!open){sfx('warn');return;}sfx('tap');SAVE.venue=v.id;saveSave();openSelect();};L.appendChild(b);}
+  setScreen('venue');
+}
+const _openSelect8=openSelect;
+openSelect=function(){_openSelect8();renderDiff();};
+function renderDiff(){
+  let row=$('diffBox');if(!row){row=document.createElement('div');row.id='diffBox';const top=document.querySelector('#select .selTop');top.after(row);}
+  const id=SAVE.venue,v=VI[id];row.innerHTML='';if(!v||v.rush==='endless'){row.style.display='none';updStartBtn();return;}row.style.display='';
+  const ok=canHard(id);if(!ok&&SAVE.diff==='hard')SAVE.diff='normal';
+  const r=document.createElement('div');r.className='diffRow';
+  for(const[k,lab]of[['normal','通常公演'],['hard','ハード公演']]){const b=document.createElement('button');b.className=k+(SAVE.diff===k?' on':'');b.textContent=lab+(k==='hard'&&SAVE.hard[id]?' ★':'');b.disabled=k==='hard'&&!ok;b.onclick=()=>{sfx('tap');SAVE.diff=k;saveSave();renderDiff();};r.appendChild(b);}
+  row.appendChild(r);const n=document.createElement('div');n.className='diffNote';
+  n.textContent=ok?(SAVE.diff==='hard'?`ハード：${HARD_TXT[id]||'波とボスの攻撃が重なる。'}（記録は通常とは別）`:'通常公演。クリア済みの会場はハード公演も選べます。'):'この会場の通常公演をクリアするとハード公演が選べます。';row.appendChild(n);updStartBtn();
+}
+function updStartBtn(){const v=VI[SAVE.venue];if(!v)return;$('startBtn').textContent=`${v.name} ${SAVE.diff==='hard'&&canHard(SAVE.venue)?'ハード開演':'開演'}`;}
+
+/* =========================================================
+   描画：追加公演の背景・風・スポットライト・シャッター・ハードの予告
+   ========================================================= */
+Object.assign(FONT35,{'1':'010110010010111','2':'110001010100111','3':'110001010001110'});
+getBG6=function(v){const b=v.base||v;return BG6[b.id]&&BG6[b.id].v===b?BG6[b.id]:buildBG6(b);};
+const _buildBG8=buildBG6;
+buildBG6=function(v){const B=_buildBG8(v);if(!['hibiya','nhk','messe'].includes(v.id))return B;
+  const M=BGM6.L,T=BGM6.T,g=B.c.getContext('2d');g.save();g.setTransform(.5,0,0,.5,M*.5,T*.5);g.imageSmoothingEnabled=false;const r=rng6(v.W*3+v.H);
+  const R=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(Math.round(x/2)*2,Math.round(y/2)*2,Math.max(2,Math.round(w/2)*2),Math.max(2,Math.round(h/2)*2));};
+  const sy=v.stageY,Wv=v.W,Hv=v.H;
+  if(v.id==='hibiya'){
+    // 夜空と月・星
+    for(let y=-T;y<sy-118;y+=8){const k=(y+T)/(sy-118+T);R(-M,y,Wv+M*2,8,mixHex('#0d1033','#2a1f5c',k));}
+    R(Wv*.82,-T+14,36,36,'#fff3c4');R(Wv*.82+8,-T+14,28,28,'#0d1033');
+    for(let i=0;i<90;i++){const x=-M+r()*(Wv+M*2),y=-T+r()*(sy-120+T);R(x,y,2,2,r()<.3?'#ffe9a8':'#ffffff');}
+    // 木々のシルエット
+    for(let x=-M;x<Wv+M;x+=34){const h=20+r()*36;R(x,sy-118-h,30,h,'#152b2a');R(x+6,sy-118-h-10,18,12,'#152b2a');}
+    // 床：石畳と砂
+    for(let y=sy;y<Hv;y+=40)for(let x=((y/40)%2)*30;x<Wv;x+=60){R(x,y,58,38,r()<.5?'#d3bf9c':'#dccaa9');R(x,y+38,58,2,'#b49d78');}
+    for(let i=0;i<160;i++)R(r()*Wv,sy+r()*(Hv-sy),2,2,'#bda886');
+    // 屋台（下と左右の外）
+    const yatai=(x,y,c1)=>{R(x,y,96,60,'#5a3a2a');R(x-6,y-18,108,20,c1);for(let k=0;k<6;k++)R(x-6+k*18,y-18,9,20,'#ffffff');R(x+8,y+14,80,10,'#ffd29a');R(x+16,y+30,14,14,'#ff4d6d');R(x+40,y+30,14,14,'#ffd23f');R(x+64,y+30,14,14,'#62c6ff');};
+    for(let x=30;x<Wv;x+=200)yatai(x,Hv+26,['#e8384f','#3a8bd6','#ff9b30'][(x/200|0)%3]);
+    for(let y=sy+120;y<Hv;y+=260){yatai(-M+4,y,'#e8384f');yatai(Wv+M-100,y+120,'#3a8bd6');}
+  }
+  if(v.id==='nhk'){
+    // 赤い客席と幕
+    for(let y=Hv+18;y<Hv+M;y+=16)for(let x=-M;x<Wv+M;x+=20)R(x,y,16,12,'#b3263f');
+    for(const[x0,x1]of[[-M,-14],[Wv+14,Wv+M]])for(let y=sy;y<Hv;y+=16)for(let x=x0;x<x1;x+=20)R(x,y,16,12,'#b3263f');
+    for(const sd of[0,1]){const x=sd?Wv-150:-M;for(let i=0;i<10;i++)R(x+i*16+(sd?0:M-120),-T,14,T+sy-60,i%2?'#9e1b33':'#c4304a');}
+    for(let x=60;x<Wv;x+=120)R(x,sy+8,8,8,'#ffd23f');
+  }
+  if(v.id==='messe'){
+    // ホール番号と出展ブース
+    const ss=14;for(let k=0;k<3;k++){const cx=Wv*(k+.5)/3,tx=String(k+1);sign35(g,Math.round((cx-ss*1.5)/2)*2,sy+60,tx,ss,'rgba(58,31,92,.18)');
+      for(let i=0;i<3;i++){const bx=Wv*k/3+50+i*((Wv/3-140)/2),by=Hv-150;R(bx,by,80,90,['#ffd6e0','#d6ecff','#fff0bf'][(i+k)%3]);R(bx,by,80,8,'#3a1f5c');R(bx+10,by+20,60,30,'#ffffff');}}
+    for(let y=sy+40;y<Hv;y+=90)for(let x=40;x<Wv;x+=Wv/3)R(x,y,2,2,'#9aa3a8');
+  }
+  g.restore();return B;};
+// 会場一覧のサムネイル
+const _drawVenueDeco8=drawVenueDeco;
+drawVenueDeco=function(g,v,c){if(g!==ctx&&['hibiya','nhk','messe'].includes(v.deco)){const w=v.W,h=v.H,sy=v.stageY;g.save();
+    if(v.deco==='hibiya'){g.fillStyle='#14163a';g.fillRect(0,0,w,sy);g.fillStyle='#ff9b30';for(let x=60;x<w;x+=120){g.beginPath();g.arc(x,sy-20,22,0,TAU);g.fill();}g.fillStyle='rgba(98,198,255,.35)';for(let y=sy+120;y<h;y+=200)for(let x=80;x<w;x+=260){g.beginPath();g.moveTo(x,y);g.lineTo(x+90,y+40);g.lineTo(x,y+80);g.fill();}}
+    if(v.deco==='nhk'){g.fillStyle='rgba(255,255,230,.55)';g.beginPath();g.arc(w*.45,sy+(h-sy)*.5,190,0,TAU);g.fill();g.strokeStyle='#fff6b0';g.lineWidth=14;g.stroke();}
+    if(v.deco==='messe'){g.fillStyle='#6a7378';for(const x of[w/3,w*2/3]){g.fillRect(x-24,sy,48,(h-sy)*.12);g.fillRect(x-24,sy+(h-sy)*.24,48,(h-sy)*.26);g.fillRect(x-24,sy+(h-sy)*.56,48,(h-sy)*.24);g.fillRect(x-24,sy+(h-sy)*.92,48,(h-sy)*.08);}g.fillStyle='#ff3d5a';for(const x of[w/3,w*2/3])g.fillRect(x-24,sy+(h-sy)*.8,48,(h-sy)*.12);}
+    g.restore();return;}
+  return _drawVenueDeco8(g,v,c);};
+const _drawGroundKits8=drawGroundKits;
+drawGroundKits=function(g,V){
+  const id=G.venue.base?G.venue.base.id:G.venue.id,c=G.clock;
+  // NHK：スポットライト（床の光と境界）
+  if(id==='nhk'&&G.spot){const s=G.spot,inS=G.inSpot;g.save();const gr=g.createRadialGradient(s.x,s.y,10,s.x,s.y,s.r);gr.addColorStop(0,'rgba(255,255,235,.55)');gr.addColorStop(1,'rgba(255,250,200,.18)');g.fillStyle=gr;g.beginPath();g.arc(s.x,s.y,s.r,0,TAU);g.fill();
+    g.strokeStyle=inS?'#ffd23f':'#ffffff';g.lineWidth=4;g.setLineDash([10,7]);g.lineDashOffset=-c*20;g.stroke();g.setLineDash([]);
+    g.font=`900 13px ${FONT}`;g.textAlign='center';outText(g,'必殺×1.5',s.x,s.y-s.r+22,'#c79c00',4);g.restore();}
+  // 日比谷：風の矢印
+  if(id==='hibiya'&&G.wind&&G.wind.st!=='calm'){const w=G.wind,warn=w.st==='warn',al=warn?(Math.floor(c*6)%2?.55:.25):.45;g.save();g.globalAlpha=al;g.fillStyle=warn?'#ffd23f':'#62c6ff';
+    const off=warn?0:(c*240)%120;for(let y=Math.max(G.venue.stageY+30,V.y0-60);y<Math.min(G.venue.H,V.y1+60);y+=120)for(let x=Math.floor(V.x0/120)*120-120;x<V.x1+120;x+=120){const xx=x+(w.dir>0?off:-off)+((y/120)%2)*60,yy=y;
+      g.beginPath();g.moveTo(xx+w.dir*18,yy);g.lineTo(xx-w.dir*6,yy-12);g.lineTo(xx-w.dir*6,yy-5);g.lineTo(xx-w.dir*20,yy-5);g.lineTo(xx-w.dir*20,yy+5);g.lineTo(xx-w.dir*6,yy+5);g.lineTo(xx-w.dir*6,yy+12);g.closePath();g.fill();}
+    g.restore();}
+  // 武道館ハード：列が来る側を床で予告（もう片側は空いている）
+  if(G.rowWarn){const r=G.rowWarn,a=r.a,px=-Math.sin(a)*r.side,py=Math.cos(a)*r.side,on=Math.floor(r.t*8)%2;g.save();g.translate(G.px,G.py);
+    g.rotate(Math.atan2(py,px));g.globalAlpha=.5;g.fillStyle=on?'#ff3d55':'#ffd23f';g.fillRect(70,-220,230,440);g.globalAlpha=.85;g.fillStyle='#ffffff';for(let k=0;k<5;k++)g.fillRect(90+k*44,-220,14,440);
+    g.globalAlpha=.9;g.fillStyle='#3dff8a';g.beginPath();g.moveTo(-150,0);g.lineTo(-110,-26);g.lineTo(-110,26);g.closePath();g.fill();g.fillRect(-110,-10,60,20);g.restore();
+    g.font=`900 14px ${FONT}`;g.textAlign='center';const cx=x=>clamp(x,G.cam.x+56,G.cam.x+VW-56),cy=y=>clamp(y,G.cam.y+HUD_Y+30,G.cam.y+VH-170);outText(g,'列が来る！',cx(G.px+px*190),cy(G.py+py*190),'#ff3d55',4);outText(g,'空いている',cx(G.px-px*130),cy(G.py-py*130-24),'#18a858',4);}
+  _drawGroundKits8(g,V);
+  // 幕張：壁とシャッター
+  if(G.walls){const warn=G.shWarn,bl=Math.floor(c*6)%2;for(const s of G.walls){if(!inV(V,s.x+s.w/2,s.y+s.h/2,Math.max(s.w,s.h)))continue;
+      if(s.k==='wall'){g.fillStyle='#3a1f5c';g.fillRect(s.x-3,s.y,s.w+6,s.h);g.fillStyle='#7d868b';g.fillRect(s.x,s.y,s.w,s.h);g.fillStyle='#9aa3a8';for(let y=s.y+6;y<s.y+s.h;y+=26)g.fillRect(s.x+4,y,s.w-8,4);}
+      else if(s.k==='shutter'){const cl=1-s.anim,hh=s.h*cl;g.fillStyle='rgba(58,31,92,.15)';g.fillRect(s.x,s.y,s.w,s.h);
+        if(hh>1){g.fillStyle='#3a1f5c';g.fillRect(s.x-3,s.y,s.w+6,hh);g.fillStyle='#c9cdd8';g.fillRect(s.x,s.y,s.w,hh-3);g.fillStyle='#9aa0b8';for(let y=s.y+4;y<s.y+hh-3;y+=10)g.fillRect(s.x,y,s.w,3);}
+        if(warn){g.fillStyle=bl?'rgba(255,214,61,.55)':'rgba(255,214,61,.15)';g.fillRect(s.x-30,s.y,s.w+60,s.h);}
+        const lc=warn?(bl?'#ffd23f':'#3a1f5c'):s.open?'#3dff8a':'#ff3d55';for(const lx of[s.x-16,s.x+s.w+6]){g.fillStyle='#3a1f5c';g.fillRect(lx-2,s.y-18,14,14);g.fillStyle=lc;g.fillRect(lx,s.y-16,10,10);}}
+      else if(s.k==='gap'){g.fillStyle='rgba(98,198,255,.25)';g.fillRect(s.x-20,s.y,s.w+40,s.h);g.strokeStyle='#62c6ff';g.lineWidth=3;g.setLineDash([6,6]);g.strokeRect(s.x-20,s.y,s.w+40,s.h);g.setLineDash([]);}}}
+};
+// 提灯（風で揺れる）
+const _drawPlayerExtras8=drawPlayerExtras;
+drawPlayerExtras=function(g){_drawPlayerExtras8(g);const id=G.venue.base?G.venue.base.id:G.venue.id;
+  if(id==='hibiya'){const w=G.wind||{st:'calm',dir:1,t:0},sw=w.st==='blow'?w.dir*.45:w.st==='warn'?w.dir*.22*Math.sin(G.clock*14):Math.sin(G.clock*1.5)*.06,y0=G.venue.stageY-40;
+    for(let x=60;x<G.venue.W;x+=110){g.save();g.translate(x,y0);g.rotate(sw+Math.sin(G.clock*3+x)*.05);g.strokeStyle='#3a1f5c';g.lineWidth=2;g.beginPath();g.moveTo(0,-14);g.lineTo(0,0);g.stroke();
+      g.fillStyle='#3a1f5c';g.fillRect(-11,0,22,28);g.fillStyle=(x/110|0)%2?'#ff4d3d':'#ffb03d';g.fillRect(-9,2,18,24);g.fillStyle='rgba(255,255,255,.55)';g.fillRect(-9,8,18,3);g.fillRect(-9,17,18,3);g.restore();}}
+  if(id==='nhk'&&G.inSpot&&!G.over){g.strokeStyle='rgba(255,214,61,.8)';g.lineWidth=3;g.beginPath();g.ellipse(G.px,G.py+4,26,10,0,0,TAU);g.stroke();}};
+// 画面の予告（風・シャッター）
+const _drawScreen8=drawScreen;
+drawScreen=function(g){_drawScreen8(g);if(!G||screen==='result')return;const id=G.venue.base?G.venue.base.id:G.venue.id,cy=HUD_Y+62;g.save();g.textAlign='center';g.font=`900 16px ${FONT}`;
+  if(id==='hibiya'&&G.wind&&G.wind.st!=='calm'){const w=G.wind,on=Math.floor(G.clock*6)%2;outText(g,w.st==='warn'?(w.dir>0?'風が吹く　→ →':'← ←　風が吹く'):(w.dir>0?'風下　→ → →':'← ← ←　風下'),VW/2,cy,w.st==='warn'?(on?'#ffd23f':'#ffffff'):'#62c6ff',5);}
+  if(id==='nhk'&&G.inSpot&&G.sp<1){g.font=`900 13px ${FONT}`;outText(g,'スポットライト：必殺チャージ×1.5',VW/2,cy,'#c79c00',4);}
+  if(id==='messe'&&G.shWarn){const on=Math.floor(G.clock*6)%2;outText(g,'シャッター切り替え！',VW/2,cy,on?'#ffd23f':'#ffffff',5);}
+  g.restore();};
 
 </script>
 </body></html>
