@@ -1648,10 +1648,10 @@ function pillowPos(){for(let k=0;k<8;k++){const a=rand(0,TAU),r=rand(260,420),x=
 /* ================= ソロ公演：通常武器・固有スキル・本人必殺・共通アイテム ================= */
 const RAINBOW=['#ff3d55','#ff9b30','#ffd93d','#5fe8c4','#62c6ff','#a56bff','#ff7ab8'];
 const skLv=k=>(G&&G.sk[k])||0;
-const skP=k=>{const l=G&&G.sk[k];return l?SKI[k].P[l-1]:null;};
+const skP=k=>{const l=G&&G.sk[k];return l?lbP('sk',k,l,SKI[k].P[l-1]):null;};
 function setSkill(k,lv){const was=skLv(k);G.sk[k]=Math.min(DATA.SK_MAX,lv);if(!was)onSkillLearn(k);}
 const itLv=k=>(G&&G.it[k])||0;
-const itP=k=>{const l=G&&G.it[k];return l?ITI[k].P[l-1]:null;};
+const itP=k=>{const l=G&&G.it[k];return l?lbP('it',k,l,ITI[k].P[l-1]):null;};
 function setItem(k,lv){G.it[k]=Math.min(DATA.ITEM_MAX,lv);if(!G.slots.includes(k))G.slots.push(k);}
 const WL=()=>{const w=DATA.WLV[G.wLv],k=tbv('c_towel','rg');return k?{d:w.d,c:w.c,s:w.s*(1+k)}:w;};
 const cdMul=()=>G.S.apCd/((P_NORMAL[G.op]&&P_NORMAL[G.op].cd)||DATA.BASE.apCd)*WL().c*(1-tbv('c_rubber','cut'));
@@ -2161,7 +2161,7 @@ function enemyHook(e,dt){
 /* ================= セーブ・育成 ================= */
 const SAVE_KEY='fzss_save_v2';
 const clone=o=>JSON.parse(JSON.stringify(o));
-const needFor=lv=>Math.round(DATA.LV_NEED.base+lv*DATA.LV_NEED.per);
+const needFor=lv=>Math.round(7+7.2*lv+.7*(lv-1)**2);   // ライブ中Lv→次のLvまでの必要経験値（全モード共通）
 const recSkill=id=>SK[id].find(s=>s.rec)||SK[id][0];
 function defaultSave(){const s={v:3,coins:0,solo:'amane',form:['amane','karen','yui'],members:{},runs:0};MEMBERS.forEach(m=>s.members[m.id]={exp:0,up:{},open:'auto',osk:null});return s;}
 function loadSave(){
@@ -3791,8 +3791,8 @@ const ITEMS14=[
   lv:['0.6秒止まると立つ','すぐ立つ・弾く力アップ','正面+50％'],P:[{still:.6,kb:380,dmg:.8,front:.3},{still:.3,kb:480,dmg:.9,front:.3},{still:.3,kb:480,dmg:1,front:.5}]},
  {id:'c_ice',cat:'攻撃',art:'c_ice',name:'氷結',desc:'缶が転がって弾け、氷が残る。踏んだ機材は曲がれず滑り、ほかの機材を巻き込む。',
   lv:['6秒ごと','氷が広い','氷が長持ち・缶2本'],P:[{iv:6,r:58,life:5,slide:1.2,dmg:1.2,n:1},{iv:6,r:78,life:5,slide:1.3,dmg:1.3,n:1},{iv:6,r:78,life:7,slide:1.4,dmg:1.4,n:2}]},
- {id:'c_bhole',cat:'補助',art:'c_bhole',name:'ブラックホール',desc:'黒い袋が周りの敵弾を吸い込み、数発たまると衝撃波で撃ち返す。',
-  lv:['4発で撃ち返す','吸う範囲アップ','3発で撃ち返す・威力アップ'],P:[{r:95,need:4,dmg:2.4,wr:170},{r:130,need:4,dmg:2.6,wr:190},{r:130,need:3,dmg:3.2,wr:210}]},
+ {id:'c_bhole',cat:'補助',art:'c_bhole',name:'ブラックホール',desc:'黒い袋が開いている間（5秒開いて1.5秒閉じる）周りの敵弾を吸い込み、数発たまると衝撃波で撃ち返す。',
+  lv:['4発で撃ち返す','吸う範囲アップ','3発で撃ち返す・威力アップ'],P:[{r:95,need:4,dmg:2.4,wr:170,open:5,shut:1.5},{r:130,need:4,dmg:2.6,wr:190,open:5,shut:1.5},{r:130,need:3,dmg:3.2,wr:210,open:5,shut:1.5}]},
  {id:'c_clip',cat:'補助',art:'c_clip',name:'ちゅるちゅるヘアクリップ',desc:'近くの機材2体を赤いクリップでつなぎ、片方へのダメージの一部がもう片方に伝わる。',
   lv:['50％伝わる・4秒','つなぐ時間6秒','2組つなぐ・60％'],P:[{iv:5,dur:4,share:.5,r:200,pairs:1},{iv:5,dur:6,share:.5,r:200,pairs:1},{iv:5,dur:6,share:.6,r:220,pairs:2}]},
  {id:'c_akey',cat:'攻撃',art:'c_akey',name:'3連アクキー',desc:'走る間アクキー3つが背後で揺れ、一定距離走って止まると前へ順に振り出す。',
@@ -3889,7 +3889,8 @@ function upd14(dt,I){
   const bp=itP('c_bhole');
   if(bp){if(!I.bag)I.bag={x:G.px,y:G.py,n:0,t:0,pulse:0,sucks:[]};const B=I.bag;B.t+=dt;B.pulse=Math.max(0,B.pulse-dt);
     const tx=G.px-(G.flip?-30:30),ty=G.py-26+Math.sin(B.t*3)*3;B.x+=(tx-B.x)*Math.min(1,dt*8);B.y+=(ty-B.y)*Math.min(1,dt*8);
-    for(const b of G.eb){if(b.dead||b.back)continue;if((b.x-B.x)**2+(b.y-B.y)**2<bp.r*bp.r){b.dead=true;B.n++;B.pulse=.25;B.sucks.push({x:b.x,y:b.y,t:0,col:b.kind==='bheart'?'#ff7ab8':'#c9a0ff'});icnt('c_bhole_absorb');sfx('zap');}}
+    B.cy=(B.cy||0)+dt;B.open=(B.cy%(bp.open+bp.shut))<bp.open;
+    if(B.open)for(const b of G.eb){if(b.dead||b.back)continue;if((b.x-B.x)**2+(b.y-B.y)**2<bp.r*bp.r){b.dead=true;B.n++;B.pulse=.25;B.sucks.push({x:b.x,y:b.y,t:0,col:b.kind==='bheart'?'#ff7ab8':'#c9a0ff'});icnt('c_bhole_absorb');sfx('zap');}}
     for(const s of B.sucks)s.t+=dt;B.sucks=B.sucks.filter(s=>s.t<.3);
     if(B.n>=bp.need){const k=B.n;B.n=0;G.waves.push({x:B.x,y:B.y,r:12,max:bp.wr,dmg:bp.dmg*pw()*(1+.12*(k-bp.need)),hit:new Set(),col:'#8b5cf6',delay:0,spd:430,src:'it_c_bhole',kb:240});
       const tg=G.enemies.find(e=>e.type==='boss'&&!e.dead)||nearest(B.x,B.y,400);if(tg){damage(tg,bp.dmg*pw()*k*.5,G.op,'it_c_bhole');G.fx.push({k:'burst',x:tg.x,y:tg.y-10,r:30,t:0,dur:.35,col:'#8b5cf6',star:true});I.beam={x:B.x,y:B.y,x2:tg.x,y2:tg.y-10,t:0};}
@@ -4413,6 +4414,163 @@ drawScreen=function(g){_drawScreen8(g);if(!G||screen==='result')return;const id=
   if(id==='nhk'&&G.inSpot&&G.sp<1){g.font=`900 13px ${FONT}`;outText(g,'スポットライト：必殺チャージ×1.5',VW/2,cy,'#c79c00',4);}
   if(id==='messe'&&G.shWarn){const on=Math.floor(G.clock*6)%2;outText(g,'シャッター切り替え！',VW/2,cy,on?'#ffd23f':'#ffffff',5);}
   g.restore();};
+
+</script>
+<script>
+/* =========================================================
+   エンドレス限定：限界突破Ⅰ〜Ⅲ と 回復の抽選
+   ========================================================= */
+DATA.ENDLESS_HEAL_RATE=.15;   // エンドレスで回復候補が出る確率（報酬1回につき1回だけ抽選）
+DATA.LB_MAX=3;
+const ROMAN=['','Ⅰ','Ⅱ','Ⅲ'];
+// 限界突破で伸びる項目（1段ごと）。mul:+割合 sub:-割合 add:+数
+const LB_W={
+ amane:[{f:'r',k:'mul',v:.15,l:'三日月の当たり幅（戻りも）'},{f:'moonR',k:'mul',v:.12,l:'満月の範囲'}],
+ karen:[{f:'creamR',k:'mul',v:.15,l:'クリームの範囲'},{f:'bMid',k:'add',v:1,l:'バウンド回数'}],
+ yui:[{f:'rOut',k:'mul',v:.1,l:'外側の軌道'},{f:'rIn',k:'mul',v:.1,l:'内側の軌道'},{f:'r',k:'mul',v:.12,l:'チャームの当たり幅'}],
+ suzuka:[{f:'range',k:'mul',v:.12,l:'スタンプの届く距離'},{f:'colDmg',k:'mul',v:.2,l:'飛ばした機材の衝突'}],
+ ruka:[{f:'dmg',k:'mul',v:.15,l:'歌声の威力'},{f:'echoR',k:'mul',v:.15,l:'残響の範囲'}],
+ mana:[{f:'slamR',k:'mul',v:.12,l:'床を叩く範囲'},{f:'bandMid',k:'mul',v:.1,l:'前の帯の長さ'}],
+ noel:[{f:'dist',k:'mul',v:.12,l:'声の届く距離'},{f:'sideMid',k:'mul',v:.12,l:'反響の幅'}],
+};
+const LB_SK={
+ koban:[{f:'dmg',k:'mul',v:.15,l:'小判の威力'},{f:'iv',k:'sub',v:.08,l:'投げる間隔'}],
+ biyou:[{f:'r',k:'mul',v:.15,l:'ラメの範囲'},{f:'life',k:'mul',v:.2,l:'ラメが残る時間'}],
+ ramen:[{f:'steamR',k:'mul',v:.15,l:'湯気の範囲'},{f:'steamT',k:'mul',v:.15,l:'湯気の時間'}],
+ piano:[{f:'r',k:'mul',v:.15,l:'鍵盤の範囲'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ sukusuku:[{f:'mul',k:'mul',v:.1,l:'大きいマカロンの威力'},{f:'size',k:'mul',v:.1,l:'大きさ'}],
+ imouto:[{f:'gain',k:'mul',v:.2,l:'必殺ゲージの増え'},{f:'cd',k:'sub',v:.1,l:'再発動まで'}],
+ wazurai:[{f:'range',k:'mul',v:.15,l:'引き寄せる範囲'},{f:'pop',k:'mul',v:.15,l:'弾ける範囲'}],
+ prism:[{f:'dmg',k:'mul',v:.15,l:'光の威力'},{f:'n',k:'add',v:1,l:'光の本数'}],
+ ioi:[{f:'r',k:'mul',v:.12,l:'ライトの範囲'},{f:'life',k:'mul',v:.2,l:'ライトの時間'}],
+ gag:[{f:'r',k:'mul',v:.15,l:'「パァ！」の範囲'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ charm:[{f:'iv',k:'sub',v:.1,l:'お守りの復活まで'},{f:'r',k:'mul',v:.15,l:'はじく範囲'}],
+ spoon:[{f:'len',k:'mul',v:.12,l:'すくう長さ'},{f:'w',k:'mul',v:.12,l:'すくう幅'}],
+ galpi:[{f:'ang',k:'mul',v:.15,l:'角度'},{f:'b',k:'add',v:1,l:'跳ね返り回数'}],
+ onkan:[{f:'win',k:'mul',v:.15,l:'受付時間'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ renchan:[{f:'need',k:'sub',v:.1,l:'必要な連続ヒット'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ queen:[{f:'need',k:'sub',v:.1,l:'必要な回数'},{f:'r',k:'mul',v:.12,l:'範囲'}],
+ cooker:[{f:'r',k:'mul',v:.12,l:'はじける範囲'},{f:'iv',k:'sub',v:.08,l:'炊ける間隔'}],
+ monster:[{f:'r',k:'mul',v:.15,l:'範囲'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ world:[{f:'dist',k:'mul',v:.12,l:'届く距離'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ respect:[{f:'win',k:'mul',v:.15,l:'受付時間'},{f:'back',k:'mul',v:.15,l:'返ってくる量'}],
+ clouds:[{f:'r',k:'mul',v:.15,l:'雲の範囲'},{f:'iv',k:'sub',v:.08,l:'間隔'}],
+};
+const LB_IT={
+ shamoji:[{f:'spin',k:'mul',v:.12,l:'回転の速さ'},{f:'r',k:'mul',v:.12,l:'届く範囲'}],
+ twin:[{f:'len',k:'mul',v:.15,l:'払う長さ'},{f:'w',k:'mul',v:.15,l:'払う幅'}],
+ mirror:[{f:'dmg',k:'mul',v:.15,l:'反射光の威力'},{f:'iv',k:'sub',v:.1,l:'手鏡の間隔'}],
+ nui:[{f:'n',k:'add',v:1,l:'ハートの数'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ tape:[{f:'kb',k:'mul',v:.15,l:'押す力'},{f:'dmg',k:'mul',v:.2,l:'威力'}],
+ gyoza:[{f:'r',k:'mul',v:.15,l:'着弾の範囲'},{f:'iv',k:'sub',v:.1,l:'転がす間隔'}],
+ hamu:[{f:'iv',k:'sub',v:.1,l:'走り出す間隔'},{f:'dmg',k:'mul',v:.15,l:'体当たりの威力'}],
+ pick:[{f:'r',k:'mul',v:.15,l:'落下の範囲'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ gel:[{f:'r',k:'mul',v:.15,l:'ジェルの幅'},{f:'stop',k:'mul',v:.15,l:'足止めの時間'}],
+ rich:[{f:'cap',k:'add',v:1,l:'上限の枚数'},{f:'dur',k:'mul',v:.15,l:'効果時間'}],
+ fruit:[{f:'iv',k:'sub',v:.1,l:'出る間隔'},{f:'heal',k:'mul',v:.15,l:'いちごの回復'}],
+ spirit:[{f:'pull',k:'mul',v:.15,l:'引き寄せる範囲'},{f:'r',k:'mul',v:.15,l:'弾ける範囲'}],
+ c_dumbbell:[{f:'dur',k:'mul',v:.15,l:'効果時間'},{f:'cd',k:'sub',v:.1,l:'再出現まで'}],
+ c_rubber:[{f:'dur',k:'mul',v:.15,l:'効果時間'},{f:'cd',k:'sub',v:.1,l:'再出現まで'}],
+ c_bangle:[{f:'mag',k:'mul',v:.15,l:'回収範囲の増え'},{f:'dur',k:'mul',v:.15,l:'効果時間'}],
+ c_water:[{f:'heal',k:'mul',v:.2,l:'ハート1個の回復'},{f:'dur',k:'mul',v:.15,l:'効果時間'}],
+ c_towel:[{f:'rg',k:'mul',v:.15,l:'攻撃範囲の増え'},{f:'dur',k:'mul',v:.15,l:'効果時間'}],
+ c_pouch:[{f:'n',k:'add',v:1,l:'跳ねる回数'},{f:'rng',k:'mul',v:.12,l:'跳ねる範囲'}],
+ c_sticker:[{f:'per',k:'add',v:1,l:'シール1枚の弾数'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ c_megaC:[{f:'len',k:'mul',v:.12,l:'押し分ける距離'},{f:'w',k:'mul',v:.12,l:'押し分ける幅'}],
+ c_counter:[{f:'front',k:'mul',v:.15,l:'正面の強化'},{f:'kb',k:'mul',v:.15,l:'弾く力'}],
+ c_ice:[{f:'r',k:'mul',v:.12,l:'氷の範囲'},{f:'life',k:'mul',v:.2,l:'氷が残る時間'}],
+ c_bhole:[{f:'open',k:'mul',v:.2,l:'吸収時間（袋が開いている時間）'},{f:'r',k:'mul',v:.1,l:'吸う範囲'}],
+ c_clip:[{f:'dur',k:'mul',v:.2,l:'つなぐ時間'},{f:'share',k:'add',v:.1,l:'伝わる割合'}],
+ c_akey:[{f:'len',k:'mul',v:.12,l:'振り出す距離'},{f:'dmg',k:'mul',v:.15,l:'威力'}],
+ c_onicase:[{f:'mul',k:'add',v:.15,l:'しまった回復の倍率'},{f:'iv',k:'sub',v:.1,l:'おにぎりが出る間隔'}],
+};
+const isEndless=()=>!!(G&&G.venue&&G.venue.rush==='endless');
+function lbStage(t,id){return(G&&G.lb&&G.lb[t+':'+id])||0;}
+function lbSpec(t,id){return t==='w'?LB_W[id]:t==='sk'?LB_SK[id]:LB_IT[id];}
+const LB_COUNT=['n','b','cap','per','pairs','need','nMid','bMid','every','k'];
+function lbApply(p,spec,s){const o=Object.assign({},p);for(const m of spec){if(typeof o[m.f]!=='number')continue;const v=o[m.f],isInt=LB_COUNT.includes(m.f);
+    o[m.f]=m.k==='mul'?v*(1+m.v*s):m.k==='sub'?v*Math.max(.3,1-m.v*s):v+m.v*s;if(isInt&&m.k==='sub')o[m.f]=Math.max(1,Math.round(o[m.f]));}return o;}
+// skP / itP から呼ばれる（限界突破がなければ元の値をそのまま返す）
+function lbP(t,id,lv,p){const s=lbStage(t,id);if(!s||!p)return p;const key=t+id+lv+'|'+s;G.lbc=G.lbc||{};return G.lbc[key]||(G.lbc[key]=lbApply(p,lbSpec(t,id)||[],s));}
+function lbWeaponRefresh(){const s=lbStage('w',G.op);if(!G.S.N0)G.S.N0=Object.assign({},G.S.N);const n=lbApply(G.S.N0,LB_W[G.op]||[],s);for(const k in n)G.S.N[k]=n[k];}
+function lbDesc(spec,s){const f=(m,k)=>m.k==='add'?(m.v<1?`+${Math.round(m.v*k*100)}％`:`+${Math.round(m.v*k)}`):m.k==='sub'?`-${Math.round(m.v*k*100)}％`:`+${Math.round(m.v*k*100)}％`;
+  return spec.map(m=>`${m.l} ${s>1?f(m,s-1)+'→':''}${f(m,s)}`).join('・');}
+function lbCands(){const c=[];if(!isEndless())return c;const W=DATA.PICK_W;
+  if(G.wLv>=DATA.W_MAX&&lbStage('w',G.op)<DATA.LB_MAX&&LB_W[G.op])c.push({kind:'lb',t:'w',id:G.op,st:lbStage('w',G.op)+1,w:W.skUp});
+  for(const sk of SK[G.op]){if(skLv(sk.id)>=DATA.SK_MAX&&lbStage('sk',sk.id)<DATA.LB_MAX&&LB_SK[sk.id])c.push({kind:'lb',t:'sk',id:sk.id,st:lbStage('sk',sk.id)+1,w:W.skUp});}
+  for(const k of G.slots){if(itLv(k)>=DATA.ITEM_MAX&&lbStage('it',k)<DATA.LB_MAX&&LB_IT[k])c.push({kind:'lb',t:'it',id:k,st:lbStage('it',k)+1,w:W.itUp});}
+  return c;}
+const _levelCands9=levelCands;
+levelCands=function(){const c=_levelCands9();return isEndless()?c.concat(lbCands()):c;};
+function lbName(o){return o.t==='w'?wName(G.op):o.t==='sk'?SKI[o.id].name:ITI[o.id].name;}
+
+/* ---------- 報酬の選択肢（エンドレス） ---------- */
+function shuffle9(a){for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}return a;}
+function endlessChoices(chest){
+  const pool=levelCands(),out=[];const take=f=>{const sub=pool.filter(f);if(!sub.length)return;const o=pickW(sub);pool.splice(pool.indexOf(o),1);out.push(o);};
+  if(chest)take(o=>o.kind==='w'||o.kind==='lb'||o.lv>0);
+  else{const reach=G.lv-G.pendLv+1;if((reach===2||reach===4||reach===6)&&G.wLv<DATA.W_MAX)take(o=>o.kind==='w');if(reach>=2&&reach<=7)take(o=>o.kind==='sk'&&o.lv===0);}
+  while(out.length<3&&pool.length)out.push(pickW(pool));
+  // 回復は報酬1回につき1回だけ抽選（候補の数や突破の進み具合で確率は変わらない）
+  const heal=Math.random()<DATA.ENDLESS_HEAL_RATE;G.stat.healRoll=(G.stat.healRoll||0)+1;if(heal)G.stat.healHit=(G.stat.healHit||0)+1;
+  if(heal){if(out.length>=3)out[out.length-1]={kind:'heal'};else out.push({kind:'heal'});}
+  // 足りない分は回復以外の報酬で埋める
+  const fill=[G.sp<1?{kind:'spg'}:null,{kind:'coin',n:typeof chestCoin==='function'?chestCoin():40},{kind:'inv',sec:4}];
+  for(const f of fill){if(out.length>=3)break;if(f&&!out.some(o=>o.kind===f.kind))out.push(f);}
+  if(out.length&&out.every(o=>o.kind==='heal'))out.push({kind:'skip'});
+  return shuffle9(out);}
+const _buildChoices9=buildChoices;
+buildChoices=function(){return isEndless()?endlessChoices(false):_buildChoices9();};
+if(typeof chestChoices==='function'){const _cc9=chestChoices;chestChoices=function(){return isEndless()?endlessChoices(true):_cc9();};}
+// 候補が0件なら、空の選択画面を出さずに公演へ戻る
+function emptyGuard9(){if(lvChoices.length)return false;G.stat.emptySkip=(G.stat.emptySkip||0)+1;
+  if(lvMode==='chest'&&G.chest&&G.chest.open){if(G.chest.open.timer)clearTimeout(G.chest.open.timer);G.chest.open=null;lvMode='lv';$('lvup').classList.remove('chest','hold','lock');if(typeof bgmDuck==='function')bgmDuck(false);}
+  else G.pendLv=0;
+  setTimeout(()=>{if(screen==='lvup'){setScreen('play');lastT=performance.now();}picking=false;},0);return true;}
+/* ---------- 適用 ---------- */
+const _applyChoice9=applyChoice;
+applyChoice=function(o){
+  if(o.kind==='skip'){G.stat.skip=(G.stat.skip||0)+1;return;}
+  if(o.kind==='lb'){G.lb=G.lb||{};G.lb[o.t+':'+o.id]=o.st;G.lbc={};if(o.t==='w')lbWeaponRefresh();G.stat.lb=(G.stat.lb||0)+1;
+    G.fx.push({k:'txt',x:G.px,y:G.py-70,s:`限界突破${ROMAN[o.st]}！`,col:'#ffb020',t:0,dur:1.1});return;}
+  if(o.kind==='heal'&&isEndless())G.stat.healPick=(G.stat.healPick||0)+1;
+  return _applyChoice9(o);};
+const _cardColor9=cardColor;
+cardColor=function(o){return o.kind==='lb'?'#ffb020':o.kind==='skip'?'#c9cdd8':o.kind==='coin'?'#ffc83d':o.kind==='inv'?'#9be7ff':_cardColor9(o);};
+if(typeof chestGainText==='function'){const _cg9=chestGainText;chestGainText=function(o){if(o.kind==='lb')return`${lbName(o)} 限界突破${ROMAN[o.st]}`;if(o.kind==='skip')return'';return _cg9(o);};}
+
+/* ---------- カード表示 ---------- */
+const _renderCards9=renderCards;
+renderCards=function(){if(emptyGuard9())return;_renderCards9();
+  [...$('lvCards').children].forEach((b,i)=>{const o=lvChoices[i];if(!o)return;const ow=b.querySelector('.owner'),ct=b.querySelector('.ct'),cd=b.querySelector('.cd'),fc=b.querySelector('.face'),bd=b.querySelector('.cbadges');
+    const badge=(txt,cls)=>{let e=bd.querySelector('.lvb');if(!e){e=document.createElement('span');bd.appendChild(e);}e.className='lvb '+cls;e.textContent=txt;};
+    if(o.kind==='lb'){const sp=lbSpec(o.t,o.id)||[];ow.textContent=o.t==='w'?`通常武器 ・ ${MB[G.op].short}`:o.t==='sk'?`${MB[G.op].short}の固有スキル`:`共通アイテム ・ ${ITI[o.id].cat}`;
+      ct.textContent=`${lbName(o)}　限界突破${ROMAN[o.st]}`;cd.textContent=lbDesc(sp,o.st);badge(`限界突破 ${ROMAN[o.st]}/${ROMAN[3]}`,'bLB');
+      fc.innerHTML='';fc.appendChild(o.t==='it'?artIcon(ITI[o.id].art,40):mkSpr(G.op,'face',3.1));b.classList.add('lbCard');}
+    else if(o.kind==='skip'){ow.textContent='スキップ';ct.textContent='そのまま進む';cd.textContent='何も受け取らずに公演へ戻る';fc.innerHTML='';const bb=bd.querySelector('.lvb');if(bb)bb.remove();}
+    else if((o.kind==='coin'||o.kind==='inv')&&lvMode!=='chest'){
+      if(o.kind==='coin'){ow.textContent='公演コイン';ct.textContent=`コイン +${o.n}`;cd.textContent=`ライブ後の報酬 +${o.n}`;fc.innerHTML='';fc.appendChild(artIcon('koban',40));}
+      else{ow.textContent='ステージ演出';ct.textContent=`スター無敵 ${o.sec}秒`;cd.textContent=`選んだ直後から${o.sec}秒間、機材に当たってもダメージなし`;fc.innerHTML='';}}
+    if(o.kind==='heal'&&isEndless()){badge('たまたま出た回復','bHeal');}
+  });
+  // 通常レベルの表記（Lv）と区別：武器・スキル・アイテムは「Lv」、限界突破は金色の「限界突破」
+};
+(function(){const st=document.createElement('style');st.textContent=`
+ .lvb.bLB{background:linear-gradient(90deg,#ffd23f,#ff9b30);color:#2a1630;border:2px solid #2a1630}
+ .lvb.bHeal{background:#8dffab;color:#1f5a33}
+ .card.lbCard{box-shadow:inset 0 0 0 4px #ffd23f,0 0 0 3px #2a1630,0 0 14px 3px rgba(255,176,32,.6)!important}
+ .card.lbCard .ct{color:#8a4b00}`;document.head.appendChild(st);})();
+// 装備欄：限界突破の段階を表示
+const _renderBuildBar9=renderBuildBar;
+renderBuildBar=function(){_renderBuildBar9();if(!G||!G.lb)return;const chips=[...$('buildBar').children];let i=0;
+  const add=(el,s)=>{if(el&&s){const r=document.createElement('b');r.className='lbMark';r.textContent=ROMAN[s];el.appendChild(r);}};
+  add(chips[i++],lbStage('w',G.op));for(const sk of SK[G.op]){if(skLv(sk.id))add(chips[i++],lbStage('sk',sk.id));}for(let k=0;k<DATA.SLOTS;k++){const id=G.slots[k];add(chips[i++],id?lbStage('it',id):0);}};
+(function(){const st=document.createElement('style');st.textContent='.bbar .bi .lbMark{margin-left:2px;color:#ff9b30;font-weight:900;-webkit-text-stroke:.5px #2a1630}';document.head.appendChild(st);})();
+// ブラックホール：閉じている間の見た目
+const _drawPlayerExtras9=drawPlayerExtras;
+drawPlayerExtras=function(g){_drawPlayerExtras9(g);const B=G.i14&&G.i14.bag,bp=itP('c_bhole');if(!B||!bp)return;
+  if(!B.open){g.fillStyle='#241838';g.fillRect(Math.round(B.x-9),Math.round(B.y-17),18,7);g.fillStyle='#ffd23f';g.fillRect(Math.round(B.x-10),Math.round(B.y-11),20,3);}
+  else{const q=(B.cy%(bp.open+bp.shut))/bp.open;g.strokeStyle='rgba(201,160,255,.9)';g.lineWidth=3;g.beginPath();g.arc(B.x,B.y-2,20,-Math.PI/2,-Math.PI/2+TAU*(1-q));g.stroke();}};
 
 </script>
 </body></html>
