@@ -5720,43 +5720,70 @@ function gcMusicOpen(lead){if(!SND.c||SND.c.state!=='running'||!SND.bgm)return f
 function gcMusicBack(){if(BGM.id!=='starlight')return syncBgm();stopBgmVoice(false);BGM.id='magic';BGM.run=null;BGM.offset=GCH.magicPos||0;syncBgm();}
 function gcDuck(at,len){const v=BGM.voice;if(!v||!SND.c)return;const g=v.gain.gain,t=SND.c.currentTime+Math.max(0,at);g.setTargetAtTime(.12,t,.03);g.setTargetAtTime(.62,t+len,.02);}
 
+
+// =========================================================
+//  ガチャUI（カード装飾・ガチャタブ・合成タブ・開封演出）
+// =========================================================
+// ---------- ドット素材（カード裏・王冠） ----------
+const GC_BACK=(()=>{const W=40,H=50,c=mk(W,H),g=c.getContext('2d'),cols=GC_ORDER.map(id=>MB[id].color);
+  g.fillStyle='#1d1236';g.fillRect(0,0,W,H);for(let y=3,r=0;y<H-2;y+=4,r++)for(let x=3+(r%2)*2,k=0;x<W-2;x+=4,k++){g.fillStyle=cols[(r+k)%7];g.globalAlpha=.85;g.fillRect(x,y,2,2);}g.globalAlpha=1;
+  g.fillStyle='#ffd23f';g.fillRect(1,1,W-2,1);g.fillRect(1,H-2,W-2,1);g.fillRect(1,1,1,H-2);g.fillRect(W-2,1,1,H-2);
+  // ライブチケットの紋章
+  const tx=8,ty=17,tw=24,th=14;g.fillStyle='#3a1f5c';g.fillRect(tx-1,ty-1,tw+2,th+2);g.fillStyle='#ffe6ef';g.fillRect(tx,ty,tw,th);g.fillStyle='#ff4f9a';g.fillRect(tx,ty,tw,3);
+  g.fillStyle='#1d1236';g.fillRect(tx-1,ty+6,2,3);g.fillRect(tx+tw-1,ty+6,2,3);g.fillStyle='#3a1f5c';for(let y=ty+4;y<ty+th;y+=2)g.fillRect(tx+17,y,1,1);
+  g.fillStyle='#ffd23f';const sx=tx+8,sy=ty+8;g.fillRect(sx,sy-3,1,7);g.fillRect(sx-3,sy,7,1);g.fillRect(sx-1,sy-1,3,3);g.fillStyle='#8b5cf6';g.fillRect(tx+19,ty+6,3,4);return c;})();
+const GC_BACK_URL=GC_BACK.toDataURL();
+const GC_CROWN_URL=(()=>{const P=['....X....','.X..X..X.','.XX.X.XX.','.XXXXXXX.','.XRXBXRX.','.XXXXXXX.'],c=mk(9,6),g=c.getContext('2d');P.forEach((r,y)=>{for(let x=0;x<9;x++){const ch=r[x];if(ch==='.')continue;g.fillStyle=ch==='R'?'#ff3d6e':ch==='B'?'#5bc8ff':'#ffd23f';g.fillRect(x,y,1,1);}});return c.toDataURL();})();
+
+// ---------- カード部品（どの画面でも同じ写真範囲と枠） ----------
+function gcCardEl(c,o){o=o||{};const el=document.createElement('div');el.className=`gcK r${c.rar} ${o.size||'m'}`;el.style.setProperty('--mcol',MB[c.op].color);
+  if(o.back){el.classList.add('back');el.innerHTML='<div class="bk"></div>';return el;}
+  const own=o.own||gcOwn(c.id);el.innerHTML=`<div class="ph"><img alt=""><div class="fb"><b>${c.name}</b></div></div><div class="fr"><i class="sw"></i><i class="run"></i></div><i class="in"></i>${c.rar==='SSR'?'<i class="rim"><i class="sw"></i></i><i class="crown"></i>':''}<i class="gm a"></i><i class="gm b"></i><i class="gm c"></i><i class="gm d"></i><span class="bdg">${c.rar}</span>`+
+    (o.cap!==false?`<div class="cap"><b>${o.size==='s'?MB[c.op].name.slice(-2):c.name}</b>${o.size==='s'?'':`<small>${c.label}</small>`}</div>`:'')+
+    (o.tags!==false&&(own.n>1||own.lb)?`<span class="tg">${own.lb?`<em>${'★'.repeat(own.lb)}</em>`:''}${own.n>1?`×${own.n}`:''}</span>`:'')+(o.isNew?'<span class="nw">NEW</span>':'')+(o.oshi?'<span class="os">推</span>':'');
+  const im=el.querySelector('img');im.decoding='async';im.referrerPolicy='no-referrer';im.style.objectPosition=gcPos(c);im.onerror=()=>el.classList.add('fail');im.src=c.src;return el;}
+function gcRarTag(r){return `<span class="gcRar r${r}">${r}</span>`;}
+
 // ---------- タブ ----------
 ICONS.gacha=['..XXXXXX..','.X......X.','X..XXXX..X','X.X....X.X','X.X.XX.X.X','X.X....X.X','X..XXXX..X','.X......X.','..XXXXXX..','....XX....'];
-(function(){const nav=$('tabbar'),setB=nav.querySelector('[data-tab="set"]'),b=document.createElement('button');b.dataset.tab='gacha';b.innerHTML='<canvas class="pix" width="10" height="10"></canvas>ガチャ';nav.insertBefore(b,setB);
-  const g=b.querySelector('canvas').getContext('2d');g.fillStyle='#3a1f5c';ICONS.gacha.forEach((r,y)=>{for(let x=0;x<10;x++)if(r[x]==='X')g.fillRect(x,y,1,1);});
-  b.addEventListener('click',()=>{audioInit();sfx('tap');openTab('gacha');});
-  const pane=document.createElement('div');pane.className='tab';pane.id='tGacha';pane.innerHTML='<div class="head"><h2>ガチャ</h2><span class="gcTkChip" id="gcTkHead"></span></div><div class="scroll" id="gcBody"></div>';$('tSet').parentNode.insertBefore(pane,$('tSet'));
-  const m=document.createElement('div');m.id='gcModal';document.body.appendChild(m);const o=document.createElement('div');o.id='gcOpen';o.innerHTML='<canvas id="gcCv"></canvas><div id="gcLayer"></div><button id="gcSkip">スキップ ▶▶</button><div id="gcTapHint">タップで次へ</div>';document.body.appendChild(o);})();
+ICONS.fuse=['XXXXX.....','X...X.....','X.XXXXXX..','X.X....X..','XXX.XX.X..','..X.XX.XXX','..X....X.X','..XXXXXX.X','....X....X','....XXXXXX'];
+(function(){const nav=$('tabbar'),setB=nav.querySelector('[data-tab="set"]');
+  for(const [id,label] of[['gacha','ガチャ'],['fuse','合成']]){const b=document.createElement('button');b.dataset.tab=id;b.innerHTML=`<canvas class="pix" width="10" height="10"></canvas>${label}`;nav.insertBefore(b,setB);
+    const g=b.querySelector('canvas').getContext('2d');g.fillStyle='#3a1f5c';ICONS[id].forEach((r,y)=>{for(let x=0;x<10;x++)if(r[x]==='X')g.fillRect(x,y,1,1);});b.addEventListener('click',()=>{audioInit();sfx('tap');openTab(id);});}
+  const P=(id,h)=>{const d=document.createElement('div');d.className='tab';d.id=id;d.innerHTML=h;$('tSet').parentNode.insertBefore(d,$('tSet'));};
+  P('tGacha','<div class="head"><h2>ガチャ</h2><span class="gcTkChip" id="gcTkHead"></span></div><div id="gcBody"></div>');
+  P('tFuse','<div class="head"><h2>合成</h2><span class="gcTkChip" id="fzHead"></span></div><div id="fzBody"><div id="fzTop"></div><div id="fzStep"></div><div id="fzList"></div><div id="fzBar"></div></div>');
+  const m=document.createElement('div');m.id='gcModal';document.body.appendChild(m);
+  const o=document.createElement('div');o.id='gcOpen';o.innerHTML='<canvas id="gcCv"></canvas><div id="gcLayer"></div><div id="gcFlash"></div><button id="gcSkip">スキップ ▶▶</button><div id="gcTapHint">タップで次へ</div>';document.body.appendChild(o);})();
 const _openTab15=openTab;
-openTab=function(t,id){_openTab15.apply(this,arguments);$('tGacha').classList.toggle('on',t==='gacha');if(t==='gacha'){renderGacha();decodeBgm('magic');decodeBgm('starlight');if(SAVE.gacha.pending)gcShowResults(SAVE.gacha.pending,true);}syncBgm();};
+openTab=function(t,id){_openTab15.apply(this,arguments);$('tGacha').classList.toggle('on',t==='gacha');$('tFuse').classList.toggle('on',t==='fuse');
+  if(t==='gacha'){renderGacha();decodeBgm('magic');decodeBgm('starlight');if(SAVE.gacha.pending)gcShowResults(SAVE.gacha.pending,true);}
+  if(t==='fuse')renderFuse();syncBgm();};
 
-// ---------- ガチャ画面 ----------
-function gcImg(c,cls){const w=document.createElement('div');w.className='gcPh '+(cls||'');w.style.setProperty('--mcol',MB[c.op].color);const im=new Image();im.decoding='async';im.referrerPolicy='no-referrer';im.alt=c.name;
-  im.style.objectPosition=gcPos(c);im.onerror=()=>{w.classList.add('fail');};im.src=c.src;w.appendChild(im);const f=document.createElement('div');f.className='gcFb';f.innerHTML=`<b>${c.name}</b><small>${c.label}</small>`;w.appendChild(f);return w;}
-function gcRarTag(r){return `<span class="gcRar r${r}">${r}</span>`;}
+// ---------- ガチャタブ（縦1画面） ----------
 function gcStageCanvas(w,h,col){const c=mk(w,h),g=c.getContext('2d');g.fillStyle='#1b1030';g.fillRect(0,0,w,h);
   for(let y=0;y<h*.62;y+=4)for(let x=(y/4)%2*4;x<w;x+=8){g.fillStyle='rgba(255,255,255,.04)';g.fillRect(x,y,2,2);}
   g.fillStyle='#7a2048';g.fillRect(0,0,w,10);for(let x=0;x<w;x+=10){g.fillStyle=x%20?'#5c1636':'#912a58';g.fillRect(x,0,6,16+((x/10)%3)*3);}
   const fy=Math.round(h*.7);g.fillStyle='#3a2a52';g.fillRect(0,fy,w,h-fy);g.fillStyle='#4c3a68';for(let x=0;x<w;x+=12)g.fillRect(x,fy,6,h-fy);g.fillStyle=col||'#ffd23f';g.fillRect(0,fy,w,2);
   for(let i=0;i<5;i++){const x=Math.round(w*(i+.5)/5);g.fillStyle='#2a2a38';g.fillRect(x-4,10,8,6);g.fillStyle='#ffe9a8';g.fillRect(x-2,16,4,2);}return c;}
-function renderGacha(){const g=SAVE.gacha,b=$('gcBody');$('gcTkHead').innerHTML=`<i class="gcTkIco"></i>×${g.tickets}`;const o=g.oshi;
-  const feat=o?GC_BY['fz-standard:'+Object.keys(GC_MKEY).find(k=>GC_MKEY[k]===o)]:GC_CARDS.filter(c=>c.rar==='SSR')[(Date.now()/8000|0)%14];
-  b.innerHTML='';const top=document.createElement('div');top.className='gcTop';const st=gcStageCanvas(96,64,o?MB[o].color:'#ffd23f');st.className='gcStageBg';top.appendChild(st);
-  const fc=document.createElement('div');fc.className='gcFeat';fc.appendChild(gcImg(feat,'big'));fc.insertAdjacentHTML('beforeend',`<div class="gcFeatCap">${gcRarTag(feat.rar)}<b>${feat.name}</b><small>${feat.label}</small></div>`);top.appendChild(fc);
-  top.insertAdjacentHTML('beforeend',`<div class="gcBanner">FRUITS ZIPPER<br><b>アーティストカード ガチャ</b></div>`);b.appendChild(top);
-  const os=document.createElement('div');os.className='gcSec';os.innerHTML=`<div class="gcSecH">推しピックアップ <small>${o?`${MB[o].name}の排出率 22％`:'未設定（7人均等）'}</small></div>`;
-  const row=document.createElement('div');row.className='gcOshiRow';for(const id of [null,...GC_ORDER]){const btn=document.createElement('button');btn.className='gcOshi'+(o===id?' on':'');
-    if(id){btn.style.setProperty('--oc',MB[id].color);btn.innerHTML=`<i></i>${MB[id].name.slice(-2)}`;}else btn.innerHTML='<i></i>なし';
-    btn.onclick=()=>{SAVE.gacha.oshi=id;saveSave();sfx('tap');renderGacha();};row.appendChild(btn);}os.appendChild(row);b.appendChild(os);
-  const own=GC_CARDS.filter(c=>gcOwn(c.id).n>0).length;
-  const ac=document.createElement('div');ac.className='gcSec gcAct';ac.innerHTML=`<div class="gcTkBig"><i class="gcTkIco big"></i><span>所持ガチャ券</span><b>${g.tickets}<small>枚</small></b></div>
+function gcFeatCard(){const o=SAVE.gacha.oshi;return o?GC_BY['fz-standard:'+Object.keys(GC_MKEY).find(k=>GC_MKEY[k]===o)]:GC_CARDS.filter(c=>c.rar==='SSR')[(Date.now()/8000|0)%14];}
+function renderGacha(){const g=SAVE.gacha,b=$('gcBody'),o=g.oshi;$('gcTkHead').innerHTML=`<i class="gcTkIco"></i>×${g.tickets}`;
+  const own=GC_CARDS.filter(c=>gcOwn(c.id).n>0).length;b.innerHTML=`<div class="gcBan" id="gcBan"><div class="gcBanTt">FRUITS ZIPPER<b>アーティストカード ガチャ</b></div><div class="gcToast" id="gcMsg"></div></div>
+    <div class="gcOshiLine"><span>推し</span><b style="${o?`color:${MB[o].color}`:''}">${o?MB[o].name:'なし'}</b><em>${o?'22％':'7人均等'}</em><button id="gcOshiBtn">変更</button></div>
     <div class="gcBtns"><button class="btn gcPull1 ${g.tickets<1?'dis':''}">1回引く<small>券1枚</small></button><button class="btn gcPull10 ${g.tickets<10?'dis':''}">10連<small>券10枚</small></button></div>
-    <div class="gcMsg" id="gcMsg"></div><div class="gcLinks"><button class="gcLink" id="gcRates">提供割合</button><button class="gcLink" id="gcList">カード一覧 <b>${own}/${GC_CARDS.length}</b></button></div>
-    <div class="gcHow">ガチャ券は公演クリア（ハードは2枚）、その日はじめての報酬、会場ごとの初クリア、エンドレスの4・8・12分生存でもらえます。</div>`;b.appendChild(ac);
-  ac.querySelector('.gcPull1').onclick=()=>gcDoPull(1);ac.querySelector('.gcPull10').onclick=()=>gcDoPull(10);$('gcRates').onclick=gcShowRates;$('gcList').onclick=()=>gcShowList();}
+    <div class="gcLinks"><button id="gcRates">提供割合</button><button id="gcList">カード一覧 <b>${own}/${GC_CARDS.length}</b></button><button id="gcHow">券の入手方法</button></div>`;
+  const ban=$('gcBan'),st=gcStageCanvas(96,64,o?MB[o].color:'#ffd23f');st.className='gcStageBg';ban.prepend(st);const f=gcFeatCard(),k=gcCardEl(f,{size:'l',tags:false,own:{n:1,lb:0}});k.classList.add('gcFeat','idle');ban.appendChild(k);
+  b.querySelector('.gcPull1').onclick=()=>gcDoPull(1);b.querySelector('.gcPull10').onclick=()=>gcDoPull(10);$('gcRates').onclick=gcShowRates;$('gcList').onclick=()=>gcShowList();$('gcHow').onclick=gcShowHow;$('gcOshiBtn').onclick=gcOshiSheet;}
+function gcToast(s){const m=$('gcMsg');if(!m)return;m.textContent=s;m.classList.remove('on');void m.offsetWidth;m.classList.add('on');}
 function gcDoPull(n){audioInit();const g=SAVE.gacha;if(GCH.busy||GCH.open)return;if(g.pending){gcShowResults(g.pending,true);return;}
-  if(g.tickets<n){$('gcMsg').textContent=`ガチャ券が足りません（あと${n-g.tickets}枚）`;sfx('warn');return;}const p=gcPull(n);if(!p)return;renderGacha();gcStartOpen(p);}
-
+  if(g.tickets<n){gcToast(`ガチャ券が足りません（あと${n-g.tickets}枚）`);sfx('warn');return;}const p=gcPull(n);if(!p)return;renderGacha();gcStartOpen(p);}
+function gcOshiSheet(){let h='<div class="gcMH">推しピックアップ</div><div class="gcMB"><p class="gcNote">推しにしたメンバーは排出率22％（ほかの6人は各13％）。R・SR・SSRすべてに適用されます。</p><div class="gcOshiGrid">';
+  for(const id of [null,...GC_ORDER])h+=`<button data-o="${id||''}" class="${SAVE.gacha.oshi===id?'on':''}" ${id?`style="--oc:${MB[id].color}"`:''}><i></i>${id?MB[id].name:'なし（均等）'}</button>`;
+  h+='</div></div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>';gcModal(h,'sheet');
+  $('gcModal').querySelectorAll('.gcOshiGrid button').forEach(b=>b.onclick=()=>{SAVE.gacha.oshi=b.dataset.o||null;saveSave();sfx('tap');gcClose();});}
+function gcShowHow(){gcModal(`<div class="gcMH">ガチャ券の入手方法</div><div class="gcMB"><table class="gcTbl"><tr><th>条件</th><th>枚数</th></tr><tr><td>通常公演をクリア</td><td>1枚</td></tr><tr><td>ハード公演をクリア</td><td>2枚</td></tr>
+  <tr><td>その日はじめての報酬（クリア、またはエンドレス4分）</td><td>＋2枚</td></tr><tr><td>各会場の通常公演を初クリア</td><td>＋3枚</td></tr><tr><td>各会場のハード公演を初クリア</td><td>＋5枚</td></tr><tr><td>エンドレス 4分・8分・12分生存</td><td>累計1・3・5枚</td></tr></table>
+  <p class="gcNote">日替わりの報酬は通常・ハード・エンドレス共通で1日1回です。</p></div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>`);}
 // ---------- 提供割合 ----------
 function gcShowRates(){const o=SAVE.gacha.oshi,R=GC_CFG.rate,pct=v=>(Math.round(v*10000)/100).toFixed(2).replace(/\.?0+$/,'')+'％';
   let h=`<div class="gcMH">提供割合</div><div class="gcMB"><p class="gcNote">1回ごとに「レアリティ → メンバー → 衣装」の順に抽選します。${o?`推し：<b style="color:${MB[o].color}">${MB[o].name}</b>（22％、ほかの6人は各13％）`:'推し未設定：メンバー7人は均等'}</p>
@@ -5765,6 +5792,8 @@ function gcShowRates(){const o=SAVE.gacha.oshi,R=GC_CFG.rate,pct=v=>(Math.round(
   h+='</table>';for(const s of[...GC_SETS].reverse()){h+=`<div class="gcRSet">${gcRarTag(s.rar)} ${s.label}</div><div class="gcRGrid">`;for(const op of GC_ORDER){const c=GC_CARDS.find(c=>c.set===s.id&&c.op===op);if(!c)continue;h+=`<span${o===op?' class="osh"':''}>${MB[op].name}<b>${pct(gcProb(c))}</b></span>`;}h+='</div>';}
   h+='</div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>';gcModal(h);}
 
+
+
 // ---------- カード一覧・詳細 ----------
 let GC_LF='all';
 function gcShowList(){const own=GC_CARDS.filter(c=>gcOwn(c.id).n>0).length;let h=`<div class="gcMH">カード一覧 <small>${own}/${GC_CARDS.length}</small></div><div class="gcFilt">`;
@@ -5772,203 +5801,260 @@ function gcShowList(){const own=GC_CARDS.filter(c=>gcOwn(c.id).n>0).length;let h
   h+='</div><div class="gcMB" id="gcListBody"></div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>';gcModal(h);
   $('gcModal').querySelectorAll('.gcFilt button').forEach(b=>b.onclick=()=>{GC_LF=b.dataset.f;gcShowList();});const body=$('gcListBody');
   for(const s of[...GC_SETS].reverse()){const cards=GC_CARDS.filter(c=>c.set===s.id&&(GC_LF==='all'||c.op===GC_LF));if(!cards.length)continue;body.insertAdjacentHTML('beforeend',`<div class="gcRSet">${gcRarTag(s.rar)} ${s.label}</div>`);
-    const grid=document.createElement('div');grid.className='gcGrid';for(const c of cards)grid.appendChild(gcThumb(c,()=>gcShowDetail(c.id,()=>gcShowList())));body.appendChild(grid);}}
-function gcThumb(c,onTap,res){const o=gcOwn(c.id),d=document.createElement('button');d.className=`gcCard r${c.rar}`+(o.n>0||res?'':' lock');
-  if(o.n>0||res){d.appendChild(gcImg(c));d.insertAdjacentHTML('beforeend',`<span class="gcCR">${c.rar}</span>${o.lb?`<span class="gcLB">${'★'.repeat(o.lb)}</span>`:''}<span class="gcCN">${MB[c.op].name.slice(-2)}${o.n>1?` ×${o.n}`:''}</span>`);}
-  else d.innerHTML=`<span class="gcBack"></span><span class="gcCR">${c.rar}</span><span class="gcCN">${MB[c.op].name.slice(-2)}</span>`;
-  d.onclick=()=>{if(o.n>0||res)onTap();else sfx('warn');};return d;}
+    const grid=document.createElement('div');grid.className='gcGrid';for(const c of cards){const o=gcOwn(c.id),k=gcCardEl(c,{size:'s',back:o.n<1});if(o.n<1)k.insertAdjacentHTML('beforeend',`<span class="lk">${MB[c.op].name.slice(-2)}</span>`);
+      k.onclick=()=>{if(o.n>0)gcShowDetail(c.id,()=>gcShowList());else sfx('warn');};grid.appendChild(k);}body.appendChild(grid);}}
 function gcShowDetail(id,back){const c=GC_BY[id],o=gcOwn(id),max=GC_CFG.maxLB;
-  let h=`<div class="gcMH">${gcRarTag(c.rar)} カード詳細</div><div class="gcMB gcDet"><div class="gcDetPh r${c.rar}" id="gcDetPh"></div>
+  gcModal(`<div class="gcMH">${gcRarTag(c.rar)} カード詳細</div><div class="gcMB gcDet"><div class="gcDetK" id="gcDetK"></div>
     <div class="gcInfo"><div class="nm" style="color:${MB[c.op].color}">${c.name}</div><div class="cs">${c.label}</div>
     <div class="row"><span>レアリティ</span><b>${c.rar}</b></div><div class="row"><span>所持枚数</span><b>${o.n}枚</b></div>
     <div class="row"><span>凸段階</span><b class="lb">${'★'.repeat(o.lb)}${'☆'.repeat(max-o.lb)} <small>${o.lb}/${max}</small></b></div></div></div>
-    <div class="gcMF"><button class="btn small" id="gcFuseBtn" ${o.n<1||o.lb>=max?'disabled':''}>${o.lb>=max?'凸は最大です':'凸合成する'}</button><button class="btn small sub" id="gcBack">戻る</button></div>`;
-  gcModal(h);$('gcDetPh').appendChild(gcImg(c,'full'));$('gcBack').onclick=()=>{sfx('tap');back?back():gcClose();};$('gcFuseBtn').onclick=()=>{if(o.n>0&&o.lb<max)gcShowFuse(id,back);};}
+    <div class="gcMF"><button class="btn small" id="gcFuseBtn" ${o.n<1||o.lb>=max?'disabled':''}>${o.lb>=max?'凸は最大です':'合成する'}</button><button class="btn small sub" id="gcBack">戻る</button></div>`);
+  $('gcDetK').appendChild(gcCardEl(c,{size:'l',tags:false}));$('gcBack').onclick=()=>{sfx('tap');back?back():gcClose();};$('gcFuseBtn').onclick=()=>{if(o.n>0&&o.lb<max)gcGoFuse(id);};}
+function gcGoFuse(id){FZ2.t=id;FZ2.m=null;FZ2.mode='mat';$('gcModal').classList.remove('on');$('gcModal').innerHTML='';sfx('tap');openTab('fuse');}
 
-// ---------- 凸合成 ----------
+// ---------- 合成タブ ----------
+const FZ2={t:null,m:null,mode:'target',f:'all'};
 function gcMats(tid){const t=GC_BY[tid],ok=t.rar==='SSR'?['SSR','SR']:t.rar==='SR'?['SR','R']:['R'];
   return GC_CARDS.filter(c=>c.op===t.op&&ok.includes(c.rar)&&gcOwn(c.id).n>=(c.id===tid?2:1)).map(c=>({c,rate:c.set===t.set?GC_CFG.sameRate:GC_CFG.otherRate,n:gcOwn(c.id).n}));}
-function gcShowFuse(tid,back){const t=GC_BY[tid],o=gcOwn(tid),L=gcMats(tid);
-  let h=`<div class="gcMH">凸合成</div><div class="gcMB"><div class="gcFT"><div class="gcFTph" id="gcFTph"></div><div><b style="color:${MB[t.op].color}">${t.name}</b><small>${t.label}</small><div>凸 ${o.lb} → <b>${o.lb+1}</b> / ${GC_CFG.maxLB}</div></div></div>
-    <p class="gcNote">素材にできるのは同じメンバーで、${t.rar==='SSR'?'SSRかSR':t.rar==='SR'?'SRかR':'R'}のカード。同じ衣装なら成功率100％、別の衣装は25％。成否にかかわらず素材を1枚使います。</p><div class="gcMatList" id="gcMatList"></div></div>
-    <div class="gcMF"><button class="btn small sub" id="gcFBack">戻る</button></div>`;gcModal(h);$('gcFTph').appendChild(gcImg(t));$('gcFBack').onclick=()=>gcShowDetail(tid,back);
-  const box=$('gcMatList');if(!L.length){box.innerHTML='<div class="gcEmpty">使える素材カードがありません</div>';return;}
-  for(const m of L.sort((a,b)=>b.rate-a.rate)){const r=document.createElement('button');r.className='gcMat';r.appendChild(gcImg(m.c));
-    r.insertAdjacentHTML('beforeend',`<div><b>${gcRarTag(m.c.rar)} ${m.c.label}</b><small>所持 ${m.n}枚${m.c.id===tid?'（同じカード）':''}${m.n-(m.c.id===tid?1:0)===1?'・最後の1枚':''}</small></div><span class="rt ${m.rate>=1?'hi':''}">${Math.round(m.rate*100)}％</span>`);
-    r.onclick=()=>gcConfirmFuse(tid,m.c.id,back);box.appendChild(r);}}
-function gcConfirmFuse(tid,mid,back){const t=GC_BY[tid],m=GC_BY[mid],o=gcOwn(tid),mo=gcOwn(mid),rate=m.set===t.set?GC_CFG.sameRate:GC_CFG.otherRate,left=mo.n-1;
-  let h=`<div class="gcMH">合成の確認</div><div class="gcMB gcConf"><div class="row"><span>合成先</span><b>${gcRarTag(t.rar)} ${t.name}<small>${t.label}</small></b></div>
-    <div class="row"><span>消費する素材</span><b>${gcRarTag(m.rar)} ${m.name}<small>${m.label}（所持 ${mo.n} → ${left}枚）</small></b></div>
-    ${left===0?`<div class="gcWarn">この衣装の所持が0枚になります${mo.lb?`（凸${mo.lb}も失われます）`:''}</div>`:''}
-    <div class="row"><span>成功率</span><b class="big">${Math.round(rate*100)}％</b></div><div class="row"><span>成功すると</span><b>凸 ${o.lb} → ${o.lb+1}</b></div></div>
-    <div class="gcMF"><button class="btn small" id="gcGo">合成する</button><button class="btn small sub" id="gcNo">やめる</button></div>`;gcModal(h);
-  $('gcNo').onclick=()=>gcShowFuse(tid,back);$('gcGo').onclick=()=>{if(GCH.busy)return;GCH.busy=true;$('gcGo').disabled=true;$('gcNo').disabled=true;const r=gcFuse(tid,mid);setTimeout(()=>{GCH.busy=false;gcFuseResult(tid,r,back);},450);};}
 function gcFuse(tid,mid){const g=SAVE.gacha,t=g.cards[tid],m=g.cards[mid],T=GC_BY[tid],M=GC_BY[mid];if(!t||!m||t.n<1||m.n<(tid===mid?2:1)||t.lb>=GC_CFG.maxLB||M.op!==T.op)return null;
   const rate=M.set===T.set?GC_CFG.sameRate:GC_CFG.otherRate,ok=Math.random()<rate;m.n--;if(m.n<=0&&tid!==mid){m.n=0;m.lb=0;}if(ok)t.lb++;saveSave();sfx(ok?'gcSparkle':'ng');return {ok,lb:t.lb,rate};}
-function gcFuseResult(tid,r,back){const t=GC_BY[tid];if(!r){gcShowDetail(tid,back);return;}
-  gcModal(`<div class="gcMH">${r.ok?'凸成功！':'失敗…'}</div><div class="gcMB gcFR ${r.ok?'ok':'ng'}"><div class="gcFRph" id="gcFRph"></div><div class="big">${r.ok?`凸 ${r.lb} になりました`:`凸 ${r.lb} のまま（素材は消費）`}</div><div class="lb">${'★'.repeat(r.lb)}${'☆'.repeat(GC_CFG.maxLB-r.lb)}</div></div>
-    <div class="gcMF"><button class="btn small" id="gcFROk">OK</button></div>`);$('gcFRph').appendChild(gcImg(t));$('gcFROk').onclick=()=>gcShowDetail(tid,back);}
+
+function renderFuse(){const g=SAVE.gacha,top=$('fzTop'),list=$('fzList'),bar=$('fzBar'),step=$('fzStep');const kinds=GC_CARDS.filter(c=>gcOwn(c.id).n>0).length;$('fzHead').textContent=`所持 ${kinds}種`;
+  if(FZ2.t&&gcOwn(FZ2.t).n<1){FZ2.t=null;FZ2.m=null;FZ2.mode='target';}if(FZ2.m&&!gcMats(FZ2.t||'').some(x=>x.c.id===FZ2.m))FZ2.m=null;
+  const T=FZ2.t&&GC_BY[FZ2.t],max=GC_CFG.maxLB;top.innerHTML='';
+  if(T){const o=gcOwn(T.id),k=gcCardEl(T,{size:'s',tags:false});k.classList.add('fzTK');top.appendChild(k);
+    top.insertAdjacentHTML('beforeend',`<div class="fzTI"><small>① 強化するカード</small><b style="color:${MB[T.op].color}">${T.name}</b><span>${gcRarTag(T.rar)}${T.label}</span><span class="lb">${'★'.repeat(o.lb)}${'☆'.repeat(max-o.lb)} 凸${o.lb}/${max}</span></div><button class="fzChg">変更</button>`);
+    top.querySelector('.fzChg').onclick=()=>{FZ2.mode='target';FZ2.m=null;sfx('tap');renderFuse();};}
+  else top.innerHTML='<div class="fzEmpty">① 強化するカードを選んでください</div>';
+  list.innerHTML='';list.scrollTop=0;
+  if(FZ2.mode==='target'||!T){step.innerHTML=`<div class="fzSH">① 強化するカードを選ぶ</div><div class="gcFilt">${['all',...GC_ORDER].map(f=>`<button class="${FZ2.f===f?'on':''}" data-f="${f}" ${f!=='all'?`style="--oc:${MB[f].color}"`:''}>${f==='all'?'すべて':MB[f].name.slice(-2)}</button>`).join('')}</div>`;
+    step.querySelectorAll('.gcFilt button').forEach(b=>b.onclick=()=>{FZ2.f=b.dataset.f;renderFuse();});
+    const L=GC_CARDS.filter(c=>gcOwn(c.id).n>0&&(FZ2.f==='all'||c.op===FZ2.f)).sort((a,b)=>['SSR','SR','R'].indexOf(a.rar)-['SSR','SR','R'].indexOf(b.rar));
+    if(!L.length)list.innerHTML='<div class="fzEmpty">カードがありません。ガチャで集めよう</div>';const grid=document.createElement('div');grid.className='gcGrid';
+    for(const c of L){const k=gcCardEl(c,{size:'s'});if(gcOwn(c.id).lb>=max)k.classList.add('maxed');k.onclick=()=>{if(gcOwn(c.id).lb>=max){sfx('warn');return;}FZ2.t=c.id;FZ2.m=null;FZ2.mode='mat';sfx('tap');renderFuse();};grid.appendChild(k);}list.appendChild(grid);bar.innerHTML='';bar.classList.remove('on');return;}
+  const M=gcMats(T.id);step.innerHTML=`<div class="fzSH">② 素材を選ぶ <small>同じメンバーの${T.rar==='SSR'?'SSR・SR':T.rar==='SR'?'SR・R':'R'}／同じ衣装100％・別衣装25％</small></div>`;
+  if(!M.length)list.innerHTML='<div class="fzEmpty">使える素材カードがありません</div>';const grid=document.createElement('div');grid.className='gcGrid';
+  for(const m of M.sort((a,b)=>b.rate-a.rate)){const k=gcCardEl(m.c,{size:'s'});k.insertAdjacentHTML('beforeend',`<span class="rt ${m.rate>=1?'hi':''}">${Math.round(m.rate*100)}％</span>`);if(FZ2.m===m.c.id)k.classList.add('sel');
+    k.onclick=()=>{FZ2.m=m.c.id;sfx('tap');renderFuse();};grid.appendChild(k);}list.appendChild(grid);
+  // ③ 確認と合成
+  const o=gcOwn(T.id);if(!FZ2.m){bar.innerHTML=`<div class="fzHint">素材を選ぶと、成功率と消費内容がここに出ます</div>`;bar.classList.add('on');return;}
+  const Mc=GC_BY[FZ2.m],mo=gcOwn(Mc.id),rate=Mc.set===T.set?GC_CFG.sameRate:GC_CFG.otherRate,left=mo.n-1;
+  bar.innerHTML=`<div class="fzConf"><div class="fzRate ${rate>=1?'hi':''}"><small>成功率</small><b>${Math.round(rate*100)}％</b></div><div class="fzUse"><small>③ 消費する素材</small><b>${gcRarTag(Mc.rar)}${MB[Mc.op].name.slice(-2)}・${Mc.label.replace(/^\d+年 /,'')}</b><span>残り ${mo.n} → <b>${left}</b>枚　／　凸 ${o.lb} → ${o.lb+1}</span>${left===0?`<em>この衣装の所持が0枚になります${mo.lb?`（凸${mo.lb}も失われます）`:''}</em>`:''}</div></div><button class="btn fzGo" id="fzGo">合成する</button>`;bar.classList.add('on');
+  $('fzGo').onclick=()=>{if(GCH.busy)return;GCH.busy=true;$('fzGo').disabled=true;const tid=T.id,r=gcFuse(tid,FZ2.m);sfx('gcFuse');setTimeout(()=>{GCH.busy=false;gcFuseResult(tid,r);},420);};}
+function gcFuseResult(tid,r){const t=GC_BY[tid];FZ2.m=null;if(!r){renderFuse();return;}if(gcOwn(tid).lb>=GC_CFG.maxLB)FZ2.mode='target';
+  gcModal(`<div class="gcMH">${r.ok?'凸成功！':'失敗…'}</div><div class="gcMB gcFR ${r.ok?'ok':'ng'}"><div class="gcFRk" id="gcFRk"></div><div class="big">${r.ok?`凸 ${r.lb} になりました`:`凸 ${r.lb} のまま（素材は消費）`}</div><div class="lb">${'★'.repeat(r.lb)}${'☆'.repeat(GC_CFG.maxLB-r.lb)}</div></div>
+    <div class="gcMF"><button class="btn small" id="gcFROk">OK</button></div>`);const k=gcCardEl(t,{size:'l',tags:false});if(r.ok)k.classList.add('lit');$('gcFRk').appendChild(k);$('gcFROk').onclick=()=>{$('gcModal').classList.remove('on');$('gcModal').innerHTML='';renderFuse();};}
 
 // ---------- モーダル ----------
-function gcModal(h){const m=$('gcModal');m.innerHTML=`<div class="gcMW">${h}</div>`;m.classList.add('on');}
-function gcClose(){$('gcModal').classList.remove('on');$('gcModal').innerHTML='';if(tab==='gacha')renderGacha();}
+function gcModal(h,cls){const m=$('gcModal');m.className=cls||'';m.innerHTML=`<div class="gcMW">${h}</div>`;m.classList.add('on');}
+function gcClose(){$('gcModal').classList.remove('on');$('gcModal').innerHTML='';if(tab==='gacha')renderGacha();if(tab==='fuse')renderFuse();}
 
 // ---------- 結果一覧 ----------
-function gcShowResults(p,restored){gcMusicBack();const h=`<div class="gcMH">${p.n===1?'ガチャ結果':'10連の結果'}${restored?' <small>（前回の結果）</small>':''}</div><div class="gcMB"><div class="gcGrid res" id="gcResGrid"></div></div>
-  <div class="gcMF"><button class="btn small" id="gcResOk">OK</button></div>`;gcModal(h);const grid=$('gcResGrid');
-  for(const r of p.res){const c=GC_BY[r.id],t=gcThumb(c,()=>gcShowDetail(c.id,()=>gcShowResults(p,restored)),true);if(r.isNew)t.insertAdjacentHTML('beforeend','<span class="gcNew">NEW</span>');if(r.oshi)t.insertAdjacentHTML('beforeend','<span class="gcOshiMk">推</span>');grid.appendChild(t);}
+function gcShowResults(p,restored){gcMusicBack();gcModal(`<div class="gcMH">${p.n===1?'ガチャ結果':'10連の結果'}${restored?' <small>（前回の結果）</small>':''}</div><div class="gcMB"><div class="gcGrid res" id="gcResGrid"></div></div>
+  <div class="gcMF"><button class="btn small" id="gcResOk">OK</button></div>`);const grid=$('gcResGrid');
+  for(const r of p.res){const c=GC_BY[r.id],k=gcCardEl(c,{size:'s',isNew:r.isNew,oshi:r.oshi,tags:false});k.onclick=()=>gcShowDetail(c.id,()=>gcShowResults(p,restored));grid.appendChild(k);}
   $('gcResOk').onclick=()=>{SAVE.gacha.pending=null;saveSave();gcClose();};}
 
-// ---------- 開封演出 ----------
+// ---------- 開封演出（カードはDOM、照明と銀テープはCanvas） ----------
 const GCV={w:180,h:320};
 function gcStartOpen(p){const o=$('gcOpen');o.classList.add('on');const ten=p.n>1,first=p.res.find(r=>r.rar==='SSR'),enc=ten?p.res.some(r=>r.encore):p.res[0].encore;
-  const lead=(ten?GC_CFG.lead10:GC_CFG.lead1)+(enc?GC_CFG.encoreAdd:0);const A={p,ten,enc,first,lead,t0:performance.now(),music:false,phase:'run',flipAt:[],shown:false,imgs:[]};GCH.open=A;
+  const lead=(ten?GC_CFG.lead10:GC_CFG.lead1)+(enc?GC_CFG.encoreAdd:0);const A={p,ten,enc,first,lead,t0:performance.now(),music:false,phase:'run',flipAt:[]};GCH.open=A;
   A.music=gcMusicOpen(lead);A.a0=A.music?SND.c.currentTime:null;if(A.music)gcDuck(lead-.42,.4);
-  const lay=$('gcLayer');lay.innerHTML='';$('gcTapHint').classList.remove('on');
-  // カードの位置（論理座標）
-  A.slots=ten?p.res.map((r,i)=>({x:4+(i%5)*35,y:122+((i/5)|0)*50,w:32,h:40,r})):[{x:30,y:66,w:120,h:150,r:p.res[0]}];
-  A.slots.forEach((s,i)=>{const c=GC_BY[s.r.id],el=gcImg(c,'open');el.classList.add('r'+c.rar);el.style.opacity=0;lay.appendChild(el);s.el=el;A.flipAt.push((ten?lead-.95+i*.1:lead)-.11);});
-  $('gcSkip').onclick=()=>gcEndOpen(true);o.onclick=e=>{if(e.target.id==='gcSkip')return;if(A.phase==='done')gcEndOpen(false);else if(A.phase==='show'&&A.big)A.bigDone=true;};
+  const lay=$('gcLayer');lay.innerHTML='';$('gcTapHint').classList.remove('on');$('gcFlash').className='';
+  const one=p.res[0],big1=!ten&&one.rar==='SSR';
+  A.slots=ten?p.res.map((r,i)=>({x:4+(i%5)*35,y:122+((i/5)|0)*50,w:32,h:40,r})):[big1?{x:22,y:50,w:136,h:170,r:one}:{x:30,y:66,w:120,h:150,r:one}];
+  A.slots.forEach((s,i)=>{const c=GC_BY[s.r.id],wrap=document.createElement('div');wrap.className='gcSlot';const bk=gcCardEl(c,{back:true,size:ten?'s':'l'}),fr=gcCardEl(c,{size:ten?'s':'l',tags:false,oshi:s.r.oshi,cap:!ten});fr.classList.add('front');
+    wrap.append(bk,fr);lay.appendChild(wrap);s.el=wrap;s.bk=bk;s.fr=fr;A.flipAt.push((ten?lead-.95+i*.1:lead)-.11);});
+  $('gcSkip').onclick=e=>{e.stopPropagation();gcEndOpen(true);};o.onclick=()=>{if(A.phase==='done')gcEndOpen(false);else if(A.big)A.bigDone=true;};
   const cv=$('gcCv');cv.width=GCV.w;cv.height=GCV.h;gcLayout();requestAnimationFrame(gcTick);}
 function gcLayout(){const o=$('gcOpen'),r=o.getBoundingClientRect(),s=Math.min(r.width/GCV.w,r.height/GCV.h),cv=$('gcCv');cv.style.width=GCV.w*s+'px';cv.style.height=GCV.h*s+'px';GCH.scale=s;GCH.ox=(r.width-GCV.w*s)/2;GCH.oy=(r.height-GCV.h*s)/2;}
 addEventListener('resize',()=>{if(GCH.open)gcLayout();});
 function gcNow(A){return A.music&&SND.c?SND.c.currentTime-A.a0:(performance.now()-A.t0)/1000;}
 function gcPlace(el,x,y,w,h){const s=GCH.scale;el.style.left=GCH.ox+x*s+'px';el.style.top=GCH.oy+y*s+'px';el.style.width=w*s+'px';el.style.height=h*s+'px';}
-function gcTick(){const A=GCH.open;if(!A)return;const t=gcNow(A),cv=$('gcCv'),g=cv.getContext('2d'),W=GCV.w,H=GCV.h,R=A.lead;g.imageSmoothingEnabled=false;g.clearRect(0,0,W,H);
-  const big=A.big;if(big){gcDrawBig(g,t,A);requestAnimationFrame(gcTick);return;}
-  // 1. 半券が切れる
-  if(t<.8){g.fillStyle='#120a20';g.fillRect(0,0,W,H);gcTicket(g,W/2,H/2-10,t);if(t>.42&&!A.tore){A.tore=1;sfx('gcTear');}if(t>.55){g.fillStyle=`rgba(0,0,0,${(t-.55)/.25})`;g.fillRect(0,0,W,H);}requestAnimationFrame(gcTick);return;}
-  // 2. 暗転 → ステージとカードの裏面、照明が順に点く
-  g.drawImage(GCH.stage||(GCH.stage=gcStageCanvas(W,H,null)),0,0);const encOff=A.enc&&t>R-1.75&&t<R-.55;const nL=5,lStart=1.0,lStep=(R-1.9-(A.enc?GC_CFG.encoreAdd:0))/nL;
-  let lit=Math.max(0,Math.min(nL,Math.floor((t-lStart)/lStep)+1));if(encOff)lit=0;if(lit>(A.lit||0)){A.lit=lit;sfx('gcLight');}
-  const enc2=A.enc&&t>=R-.55;g.fillStyle=`rgba(0,0,0,${encOff?.85:Math.max(.15,.75-lit*.12)})`;g.fillRect(0,0,W,H);
-  const cx=W/2,cy=A.ten?150:140;
-  for(let i=0;i<lit;i++){const lx=W*(i+.5)/nL,conv=clamp((t-(R-1.2))/1.0,0,1),tx=lx+(cx-lx)*conv;gcBeam(g,lx,16,tx,cy+40,enc2?'255,210,63':'255,248,220',.22+.1*conv);}
-  if(encOff){if(!A.cheer){A.cheer=1;sfx('gcCheer');}g.fillStyle='#fff';gcPixText(g,'アンコール！',W/2,A.ten?96:42,(t*6|0)%2?'#ffd23f':'#ffffff');}
-  // カード（裏面 → 表）
-  for(let i=0;i<A.slots.length;i++){const s=A.slots[i],fa=A.flipAt[i],q=clamp((t-fa)/.22,0,1),glow=clamp((t-(R-1.1))/1,0,1);
-    if(q<.5){const k=1-q*2;gcCardBack(g,s.x+s.w*(1-k)/2,s.y,s.w*k,s.h,glow);s.el.style.opacity=0;}
-    else{if(!s.fl){s.fl=1;sfx(A.ten?'gcFlip':'gcFlip');if(!A.ten||i===A.slots.length-1)gcRevealFx(A,s);}const k=(q-.5)*2;gcPlace(s.el,s.x+s.w*(1-k)/2,s.y,s.w*k,s.h);s.el.style.opacity=1;
-      gcFrame(g,s.x,s.y,s.w,s.h,s.r.rar,t,s.r.oshi);}}
-  gcFx(g,t,A);
-  const last=A.flipAt[A.flipAt.length-1]+.25;
-  if(t>last){if(A.ten){if(A.first&&!A.bigDone&&t>last+.6){gcStartBig(A,t);}else if(t>last+.8&&A.phase!=='done'){A.phase='done';$('gcTapHint').classList.add('on');}}
-    else if(t>last+.9&&A.phase!=='done'){A.phase='done';$('gcTapHint').classList.add('on');}}
+function gcTick(){const A=GCH.open;if(!A)return;const t=gcNow(A),g=$('gcCv').getContext('2d'),W=GCV.w,H=GCV.h,R=A.lead;g.imageSmoothingEnabled=false;g.clearRect(0,0,W,H);
+  if(A.big){gcDrawBig(g,t,A);requestAnimationFrame(gcTick);return;}
+  if(t<.8){g.fillStyle='#120a20';g.fillRect(0,0,W,H);gcTicket(g,W/2,H/2-10,t);if(t>.42&&!A.tore){A.tore=1;sfx('gcTear');}if(t>.55){g.fillStyle=`rgba(0,0,0,${(t-.55)/.25})`;g.fillRect(0,0,W,H);}for(const s of A.slots)s.el.style.opacity=0;requestAnimationFrame(gcTick);return;}
+  g.drawImage(GCH.stage||(GCH.stage=gcStageCanvas(W,H,null)),0,0);const encOff=A.enc&&t>R-1.75&&t<R-.55,nL=5,lStep=(R-1.9-(A.enc?GC_CFG.encoreAdd:0))/nL;
+  let lit=Math.max(0,Math.min(nL,Math.floor((t-1)/lStep)+1));if(encOff)lit=0;if(lit>(A.lit||0)){A.lit=lit;sfx('gcLight');}
+  const enc2=A.enc&&t>=R-.55;g.fillStyle=`rgba(0,0,0,${encOff?.85:Math.max(.15,.75-lit*.12)})`;g.fillRect(0,0,W,H);const cx=W/2,cy=A.ten?150:140;
+  for(let i=0;i<lit;i++){const lx=W*(i+.5)/nL,conv=clamp((t-(R-1.2))/1,0,1);gcBeam(g,lx,16,lx+(cx-lx)*conv,cy+40,enc2?'255,210,63':'255,248,220',.22+.1*conv);}
+  if(encOff){if(!A.cheer){A.cheer=1;sfx('gcCheer');}gcPixText(g,'アンコール！',W/2,A.ten?96:34,(t*6|0)%2?'#ffd23f':'#ffffff');}
+  for(let i=0;i<A.slots.length;i++){const s=A.slots[i],q=clamp((t-A.flipAt[i])/.22,0,1),k=Math.abs(Math.cos(q*Math.PI));gcPlace(s.el,s.x,s.y,s.w,s.h);s.el.style.opacity=1;s.el.style.transform=`scaleX(${Math.max(.02,k)})`;
+    const face=q>=.5;s.bk.style.display=face?'none':'';s.fr.style.display=face?'':'none';if(!face){const glow=clamp((t-(R-1.1))/1,0,1);s.bk.style.filter=`brightness(${1+glow*.6})`;}
+    if(face&&!s.fl){s.fl=1;sfx('gcFlip');if(!A.ten||i===A.slots.length-1)gcRevealFx(A,s);}}
+  gcFx(g,t,A);const last=A.flipAt[A.flipAt.length-1]+.25;
+  if(t>last){if(A.ten&&A.first&&!A.bigDone&&!A.bigShown&&t>last+.7)gcStartBig(A,t);else if(t>last+1.3&&A.phase!=='done'&&!A.big){A.phase='done';$('gcTapHint').classList.add('on');}}
   requestAnimationFrame(gcTick);}
-function gcStartBig(A,t){const r=A.first,c=GC_BY[r.id];A.big={r,t0:t};A.phase='show';for(const s of A.slots)s.el.style.opacity=0;const el=gcImg(c,'open');el.classList.add('r'+c.rar,'bigShow');$('gcLayer').appendChild(el);A.big.el=el;
-  sfx('gcSparkle');A.tapes=gcTapes();A.spot={rar:'SSR',t0:t,oshi:r.oshi?MB[c.op].color:null};}
+function gcRevealFx(A,s){const best=A.ten?(A.p.res.some(r=>r.rar==='SSR')?'SSR':A.p.res.some(r=>r.rar==='SR')?'SR':'R'):s.r.rar,c=GC_BY[s.r.id],osh=SAVE.gacha.oshi;
+  A.spot={rar:best,oshi:!A.ten?(s.r.oshi?MB[c.op].color:null):(A.p.res.some(r=>r.oshi)&&MB[osh]?MB[osh].color:null)};
+  for(const x of A.slots){const r=x.r.rar;x.fr.classList.add('lit','rev'+r);}
+  const f=$('gcFlash');f.className='';void f.offsetWidth;f.className=best==='R'?'w':best==='SR'?'p':'g';
+  sfx(best==='R'?'gcShutter':'gcSparkle');if(best==='SSR'){A.tapes=gcTapes(A.ten?null:s);sfx('gcCheer');}}
+function gcStartBig(A,t){A.bigShown=true;const r=A.first,c=GC_BY[r.id];for(const s of A.slots)s.el.style.opacity=0;const k=gcCardEl(c,{size:'l',tags:false,oshi:r.oshi});k.classList.add('front','lit','revSSR','bigShow');$('gcLayer').appendChild(k);
+  A.big={t0:t,el:k};A.spot={rar:'SSR',oshi:r.oshi?MB[c.op].color:null};A.tapes=gcTapes({x:22,y:50,w:136,h:170});sfx('gcSparkle');const f=$('gcFlash');f.className='';void f.offsetWidth;f.className='g';}
 function gcDrawBig(g,t,A){const W=GCV.w,H=GCV.h,B=A.big,k=clamp((t-B.t0)/.3,0,1);g.drawImage(GCH.stage||(GCH.stage=gcStageCanvas(W,H,null)),0,0);g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,W,H);
-  const x=30,y=66,w=120,h=150;gcSpot(g,W/2,y+h+8,'255,210,63',A.spot.oshi);gcPlace(B.el,x+w*(1-k)/2,y,w*k,h);B.el.style.opacity=1;gcFrame(g,x,y,w,h,'SSR',t,!!A.spot.oshi);gcFx(g,t,A);
-  if(t-B.t0>1.6||A.bigDone){B.el.style.opacity=0;A.big=null;A.bigDone=true;A.phase='done';for(const s of A.slots)s.el.style.opacity=1;$('gcTapHint').classList.add('on');}}
-function gcRevealFx(A,s){const rar=A.ten?(A.p.res.some(r=>r.rar==='SSR')?'SSR':A.p.res.some(r=>r.rar==='SR')?'SR':'R'):s.r.rar;const c=GC_BY[s.r.id];
-  A.spot={rar,t0:gcNow(A),oshi:!A.ten&&s.r.oshi?MB[c.op].color:(A.ten&&A.p.res.some(r=>r.oshi)?MB[SAVE.gacha.oshi]&&MB[SAVE.gacha.oshi].color:null)};A.flash=gcNow(A);
-  if(rar==='R')sfx('gcShutter');else sfx('gcSparkle');if(rar==='SSR')A.tapes=gcTapes();}
-function gcFx(g,t,A){const W=GCV.w,H=GCV.h,S=A.spot;if(S){const col=S.rar==='SSR'?'255,210,63':S.rar==='SR'?'165,107,255':'255,255,255';const cx=W/2,fy=A.ten?230:224;
-    if(!A.big)gcSpot(g,cx,fy,col,S.oshi);if(S.rar==='SR'&&!A.big){for(const lx of[10,W-10]){gcBeam(g,lx,16,cx+(lx<cx?-30:30),fy-40,'165,107,255',.28);}}}
-  if(A.flash!=null){const q=t-A.flash;if(q<.25){g.fillStyle=`rgba(255,255,255,${.8*(1-q/.25)})`;g.fillRect(0,0,W,H);}}
-  if(A.tapes)for(const p of A.tapes){const q=t-(p.t0==null?(p.t0=t):p.t0);const x=p.x+p.vx*q,y=p.y+p.vy*q+40*q*q;if(y>H+10)continue;const wv=Math.sin(q*12+p.ph);g.fillStyle=p.c;g.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(3*Math.abs(wv))),7);}}
-function gcTapes(){const a=[];for(let i=0;i<46;i++){const L=i%2===0;a.push({x:L?-4:GCV.w+4,y:60+Math.random()*160,vx:(L?1:-1)*(40+Math.random()*70),vy:-30-Math.random()*40,ph:Math.random()*6,c:i%3?'#e8eef8':'#c0c8d8'});}return a;}
-function gcSpot(g,cx,fy,col,oshi){if(oshi){g.fillStyle=oshi;g.globalAlpha=.55;g.beginPath();g.ellipse(cx,fy,62,10,0,0,TAU);g.fill();g.globalAlpha=1;}
-  g.fillStyle=`rgba(${col},.18)`;g.beginPath();g.moveTo(cx-10,0);g.lineTo(cx+10,0);g.lineTo(cx+54,fy);g.lineTo(cx-54,fy);g.closePath();g.fill();g.fillStyle=`rgba(${col},.35)`;g.beginPath();g.ellipse(cx,fy,52,8,0,0,TAU);g.fill();}
+  gcSpot(g,W/2,228,'255,210,63',A.spot.oshi);gcPlace(B.el,22,50,136,170);B.el.style.transform=`scale(${.6+.4*k})`;gcFx(g,t,A);
+  if(t-B.t0>2.4||A.bigDone){B.el.remove();A.big=null;A.bigDone=true;for(const s of A.slots)s.el.style.opacity=1;A.phase='done';$('gcTapHint').classList.add('on');}}
+function gcFx(g,t,A){const W=GCV.w,S=A.spot;if(S&&!A.big){const col=S.rar==='SSR'?'255,210,63':S.rar==='SR'?'165,107,255':'255,255,255',fy=A.ten?230:226;gcSpot(g,W/2,fy,col,S.oshi);
+    if(S.rar==='SR')for(const lx of[10,W-10])gcBeam(g,lx,16,W/2+(lx<W/2?-34:34),fy-40,'165,107,255',.28);}
+  if(A.tapes){const now=t;for(const p of A.tapes){if(p.t0==null)p.t0=now;const q=now-p.t0;if(q<0)continue;const x=p.x+p.vx*q,y=p.y+p.vy*q+46*q*q;if(y>GCV.h+10||q>3.2)continue;const wv=Math.sin(q*12+p.ph);g.globalAlpha=q>2.4?Math.max(0,(3.2-q)/.8):1;g.fillStyle=p.c;g.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(3*Math.abs(wv))),7);}g.globalAlpha=1;}}
+// 銀テープ：左右から、写真の外側を通るように飛ばす
+function gcTapes(box){const a=[],b=box||{x:30,y:66,w:120,h:150};for(let i=0;i<48;i++){const L=i%2===0,above=i%4<2;const ty=above?b.y-6-Math.random()*40:b.y+b.h+Math.random()*30;
+    a.push({x:L?-4:GCV.w+4,y:ty+30,vx:(L?1:-1)*(55+Math.random()*60),vy:-24-Math.random()*30,ph:Math.random()*6,c:i%3?'#e8eef8':'#c0c8d8'});}return a;}
+function gcSpot(g,cx,fy,col,oshi){if(oshi){g.fillStyle=oshi;g.globalAlpha=.6;g.beginPath();g.ellipse(cx,fy,70,11,0,0,TAU);g.fill();g.globalAlpha=1;}
+  g.fillStyle=`rgba(${col},.16)`;g.beginPath();g.moveTo(cx-10,0);g.lineTo(cx+10,0);g.lineTo(cx+60,fy);g.lineTo(cx-60,fy);g.closePath();g.fill();g.fillStyle=`rgba(${col},.35)`;g.beginPath();g.ellipse(cx,fy,58,8,0,0,TAU);g.fill();}
 function gcBeam(g,x0,y0,x1,y1,col,a){g.fillStyle=`rgba(${col},${a})`;g.beginPath();g.moveTo(x0-3,y0);g.lineTo(x0+3,y0);g.lineTo(x1+16,y1);g.lineTo(x1-16,y1);g.closePath();g.fill();g.fillStyle=`rgba(${col},.9)`;g.fillRect(x0-3,y0-2,6,4);}
-function gcFrame(g,x,y,w,h,rar,t,oshi){const col=GC_RCOL[rar];g.fillStyle='#3a1f5c';g.fillRect(x-3,y-3,w+6,3);g.fillRect(x-3,y+h,w+6,3);g.fillRect(x-3,y,3,h);g.fillRect(x+w,y,3,h);
-  g.fillStyle=col;g.fillRect(x-2,y-2,w+4,1);g.fillRect(x-2,y+h+1,w+4,1);g.fillRect(x-2,y-2,1,h+4);g.fillRect(x+w+1,y-2,1,h+4);
-  if(rar==='SR'){g.fillStyle=`rgba(165,107,255,${.35+.25*Math.sin(t*8)})`;g.fillRect(x-5,y-5,w+10,2);g.fillRect(x-5,y+h+3,w+10,2);g.fillRect(x-5,y-5,2,h+10);g.fillRect(x+w+3,y-5,2,h+10);}
-  if(rar==='SSR'){const P=2*(w+h)+8,q=((t*.9)%1)*P;for(let k=0;k<3;k++){let d=(q+k*P/3)%P,px,py;const ww=w+4,hh=h+4;if(d<ww){px=x-2+d;py=y-2;}else if(d<ww+hh){px=x+w+1;py=y-2+d-ww;}else if(d<2*ww+hh){px=x+w+1-(d-ww-hh);py=y+h+1;}else{px=x-2;py=y+h+1-(d-2*ww-hh);}
-      g.fillStyle='#fff7c0';g.fillRect(Math.round(px)-2,Math.round(py)-2,5,5);g.fillStyle='#ffd23f';g.fillRect(Math.round(px)-1,Math.round(py)-1,3,3);}}
-  if(oshi){g.fillStyle='#ff4f9a';g.fillRect(x+w-7,y-7,6,5);g.fillRect(x+w-8,y-6,8,3);}}
-function gcCardBack(g,x,y,w,h,glow){if(w<1)return;g.fillStyle='#3a1f5c';g.fillRect(x-2,y-2,w+4,h+4);g.fillStyle='#6b3fb5';g.fillRect(x,y,w,h);g.fillStyle='#8b5cf6';for(let yy=y+3;yy<y+h-2;yy+=6)for(let xx=x+3+((yy-y)/6%2)*3;xx<x+w-2;xx+=6)g.fillRect(xx,yy,2,2);
-  g.fillStyle='#ffd23f';const s=Math.max(2,Math.round(Math.min(w,h)/10));if(w>8){g.fillRect(x+w/2-s,y+h/2-s*2,s*2,s*4);g.fillRect(x+w/2-s*2,y+h/2-s,s*4,s*2);}
-  if(glow>0){g.fillStyle=`rgba(255,248,220,${glow*.45})`;g.fillRect(x-4,y-4,w+8,h+8);}}
 function gcTicket(g,cx,cy,t){const tear=clamp((t-.42)/.35,0,1),w=120,h=46,x=cx-w/2,y=cy-h/2,cut=x+86;
-  const draw=(x0,x1,dx,dy,rot)=>{g.save();g.translate(dx,dy);g.rotate(rot);g.fillStyle='#3a1f5c';g.fillRect(x0-2,y-2,x1-x0+4,h+4);g.fillStyle='#ffe6ef';g.fillRect(x0,y,x1-x0,h);g.fillStyle='#ff4f9a';g.fillRect(x0,y,x1-x0,8);g.fillStyle='#3a1f5c';
-    if(x0<cut){gcPixText(g,'FZ LIVE',x0+40,y+24,'#3a1f5c',1);g.fillStyle='#8b5cf6';g.fillRect(x0+8,y+32,60,3);}else{g.fillStyle='#8b5cf6';g.fillRect(x0+10,y+16,14,16);}g.restore();};
+  const draw=(x0,x1,dx,dy,rot)=>{g.save();g.translate(dx,dy);g.rotate(rot);g.fillStyle='#3a1f5c';g.fillRect(x0-2,y-2,x1-x0+4,h+4);g.fillStyle='#ffe6ef';g.fillRect(x0,y,x1-x0,h);g.fillStyle='#ff4f9a';g.fillRect(x0,y,x1-x0,8);
+    if(x0<cut){gcPixText(g,'FZ LIVE',x0+40,y+24,'#3a1f5c');g.fillStyle='#8b5cf6';g.fillRect(x0+8,y+32,60,3);}else{g.fillStyle='#8b5cf6';g.fillRect(x0+10,y+16,14,16);}g.restore();};
   draw(x,cut,0,0,0);draw(cut,x+w,tear*30,tear*40,tear*.6);g.fillStyle='#3a1f5c';for(let yy=y;yy<y+h;yy+=6)g.fillRect(cut-1,yy,2,3);}
 function gcPixText(g,s,x,y,col){g.font='bold 10px "DotGothic16","Hiragino Kaku Gothic ProN",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#3a1f5c';for(const[dx,dy]of[[-1,0],[1,0],[0,-1],[0,1]])g.fillText(s,x+dx,y+dy);g.fillStyle=col;g.fillText(s,x,y);}
-function gcEndOpen(skip){const A=GCH.open;if(!A)return;GCH.open=null;$('gcOpen').classList.remove('on');$('gcLayer').innerHTML='';gcMusicBack();gcShowResults(A.p,false);}
+function gcEndOpen(){const A=GCH.open;if(!A)return;GCH.open=null;$('gcOpen').classList.remove('on');$('gcLayer').innerHTML='';$('gcFlash').className='';gcMusicBack();gcShowResults(A.p,false);}
 
-// ---------- 見た目 ----------
 (function(){const st=document.createElement('style');st.textContent=`
-#tGacha .head h2{margin:0}
-.gcTkChip{display:flex;align-items:center;gap:4px;font-weight:900;background:#fff;border:3px solid var(--ink);border-radius:999px;padding:3px 10px;font-size:15px;justify-self:end}
-.gcTkIco{display:inline-block;width:22px;height:14px;background:linear-gradient(90deg,#ffe6ef 0 70%,#ff4f9a 70% 74%,#ffe6ef 74%);border:2px solid var(--ink);border-radius:3px;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;box-shadow:inset 0 3px 0 #ff4f9a}
-.gcTkIco.big{width:44px;height:26px;border-width:3px}
-#gcBody{padding:0 12px 16px}
-.gcTop{position:relative;border:3px solid var(--ink);border-radius:16px;overflow:hidden;height:min(64vh,430px);box-shadow:0 5px 0 var(--ink)}
+#tabbar{gap:6px;padding-left:8px;padding-right:8px}
+#tabbar button{font-size:11px;border-radius:12px;letter-spacing:0;min-width:0}
+#tabbar canvas{width:26px;height:26px}
+#tGacha .head h2,#tFuse .head h2{margin:0}
+.gcTkChip{display:flex;align-items:center;gap:4px;font-weight:900;background:#fff;border:3px solid var(--ink);border-radius:999px;padding:3px 10px;font-size:15px;justify-self:end;white-space:nowrap}
+.gcTkIco{display:inline-block;width:22px;height:14px;background:linear-gradient(90deg,#ffe6ef 0 70%,#ff4f9a 70% 74%,#ffe6ef 74%);border:2px solid var(--ink);border-radius:3px;vertical-align:-2px;margin-right:2px;box-shadow:inset 0 3px 0 #ff4f9a}
+/* ---- ガチャタブ：縦1画面 ---- */
+#gcBody{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 12px 10px}
+.gcBan{position:relative;flex:1 1 auto;min-height:140px;border:3px solid var(--ink);border-radius:16px;overflow:hidden;box-shadow:0 4px 0 var(--ink);display:flex;align-items:center;justify-content:center}
 .gcStageBg{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
-.gcFeat{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(56vw,260px);aspect-ratio:4/5;border:3px solid var(--ink);border-radius:10px;background:#140a24;box-shadow:0 0 0 3px #ffd23f,0 8px 0 rgba(0,0,0,.35);overflow:hidden}
-.gcFeatCap{position:absolute;left:0;right:0;bottom:0;padding:6px 8px;background:linear-gradient(transparent,rgba(20,10,36,.85));color:#fff;font-size:12px;display:flex;flex-direction:column}
-.gcFeatCap b{font-size:15px}.gcFeatCap small{opacity:.85;font-size:10.5px}
-.gcBanner{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:11px;font-weight:900;letter-spacing:.15em;text-shadow:0 2px 0 var(--ink)}
-.gcBanner b{font-size:17px;letter-spacing:.08em;color:#ffd23f}
-.gcPh{position:relative;width:100%;height:100%;background:#140a24;overflow:hidden}
-.gcPh img{width:100%;height:100%;object-fit:cover;display:block}
-.gcPh .gcFb{display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:repeating-linear-gradient(45deg,var(--mcol) 0 8px,#fff 8px 16px);color:var(--ink);text-align:center;font-size:12px;padding:6px}
-.gcPh .gcFb b{background:#fff;border:2px solid var(--ink);border-radius:6px;padding:2px 6px}.gcPh .gcFb small{background:#fff;border-radius:4px;padding:1px 4px;font-size:9px}
-.gcPh.fail img{display:none}.gcPh.fail .gcFb{display:flex}
-.gcSec{margin-top:14px;background:#fff;border:3px solid var(--ink);border-radius:14px;padding:10px;box-shadow:0 4px 0 var(--ink)}
-.gcSecH{font-weight:900;font-size:14px;margin-bottom:8px}.gcSecH small{color:var(--ink2);font-size:11px;margin-left:6px}
-.gcOshiRow{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.gcOshi{border:2.5px solid var(--ink);border-radius:999px;background:#fff;font-weight:900;font-size:13px;padding:6px 4px;display:flex;align-items:center;justify-content:center;gap:4px}
-.gcOshi i{width:10px;height:10px;border-radius:50%;background:var(--oc,#ccc);border:2px solid var(--ink)}
-.gcOshi.on{background:var(--oc,#ddd2ff);color:#fff;text-shadow:0 1px 0 var(--ink);box-shadow:0 3px 0 var(--ink);transform:translateY(-2px)}
-.gcAct{text-align:center}
-.gcTkBig{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:900}.gcTkBig b{font-size:30px}.gcTkBig small{font-size:13px}
-.gcBtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.gcBtns .btn{height:64px;flex-direction:column;font-size:19px;letter-spacing:.06em;--mc:#ff3d77;--mct:#fff}
-.gcBtns .gcPull10{--mc:#8b5cf6}.gcBtns .btn small{font-size:11px;letter-spacing:0;opacity:.95}
-.gcBtns .btn.dis{filter:grayscale(.85);opacity:.6}
-.gcMsg{min-height:18px;color:#e0405a;font-weight:900;font-size:13px;margin-top:8px}
-.gcLinks{display:flex;gap:8px}.gcLink{flex:1;border:2.5px solid var(--ink);border-radius:12px;background:var(--lav);font-weight:900;padding:9px 4px;font-size:13px}
-.gcHow{font-size:10.5px;color:var(--ink2);margin-top:8px;text-align:left;line-height:1.5}
-.gcRar{display:inline-block;font-size:10px;font-weight:900;border:2px solid var(--ink);border-radius:6px;padding:0 5px;margin-right:2px;vertical-align:1px;color:var(--ink)}
-.gcRar.rR{background:#e6ebf5}.gcRar.rSR{background:#a56bff;color:#fff}.gcRar.rSSR{background:linear-gradient(90deg,#ffd23f,#fff1a8,#ffd23f);}
+.gcBanTt{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);white-space:nowrap;color:#fff;font-size:9px;font-weight:900;letter-spacing:.1em;text-shadow:0 2px 0 var(--ink);z-index:2;background:rgba(26,12,46,.55);border-radius:999px;padding:2px 10px}
+.gcBanTt b{font-size:12px;letter-spacing:.04em;color:#ffd23f;margin-left:6px}
+.gcBan .gcFeat{height:min(calc(100% - 54px),calc((100vw - 30px)*1));width:auto;margin-top:-6px}
+.gcToast{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#fff;border:2.5px solid #e0405a;color:#b01c38;font-weight:900;font-size:12.5px;border-radius:999px;padding:4px 12px;white-space:nowrap;opacity:0;z-index:3;pointer-events:none}
+.gcToast.on{animation:gcToastA 2.2s forwards}@keyframes gcToastA{0%{opacity:0;transform:translate(-50%,6px)}10%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+.gcOshiLine{flex:none;display:flex;align-items:center;gap:8px;background:#fff;border:3px solid var(--ink);border-radius:12px;padding:5px 6px 5px 10px;font-size:13px;box-shadow:0 3px 0 var(--ink)}
+.gcOshiLine span{font-weight:900;font-size:11px;background:var(--lav);border-radius:999px;padding:2px 7px}.gcOshiLine b{font-size:15px;font-weight:900}.gcOshiLine em{font-style:normal;font-weight:900;color:#e0405a;flex:1}
+.gcOshiLine button{border:2.5px solid var(--ink);border-radius:10px;background:var(--lav);font-weight:900;padding:5px 12px;font-size:13px}
+.gcBtns{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gcBtns .btn{height:58px;flex-direction:column;font-size:19px;letter-spacing:.06em;--mc:#ff3d77;--mct:#fff}
+.gcBtns .gcPull10{--mc:#8b5cf6}.gcBtns .btn small{font-size:10.5px;letter-spacing:0;opacity:.95}.gcBtns .btn.dis{filter:grayscale(.85);opacity:.6}
+.gcLinks{flex:none;display:flex;gap:6px}.gcLinks button{flex:1;border:2px solid var(--ink);border-radius:10px;background:#fff;font-weight:900;padding:6px 2px;font-size:11.5px;white-space:nowrap}
+@media (max-height:700px){#gcBody{gap:6px;padding-bottom:6px}.gcBtns .btn{height:52px;font-size:17px}.gcBan .gcFeat{height:min(calc(100% - 48px),calc((100vw - 30px)*1))}}
+/* ---- カード ---- */
+.gcK{position:relative;aspect-ratio:4/5;--fw:5px;--r:10px;border-radius:var(--r);box-shadow:0 0 0 2px var(--ink);background:#1a1030;flex:none;padding:0;display:block}
+.gcK.s{--fw:3px;--r:6px}.gcK.l{--fw:7px;--r:14px}
+.gcK .ph{position:absolute;inset:0;border-radius:var(--r);overflow:hidden;background:#1a1030}
+.gcK .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.gcK .ph .fb{display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:repeating-linear-gradient(45deg,var(--mcol) 0 8px,#fff 8px 16px)}
+.gcK .ph .fb b{background:#fff;border:2px solid var(--ink);border-radius:6px;padding:2px 6px;font-size:11px;color:var(--ink)}
+.gcK.fail .ph img{display:none}.gcK.fail .ph .fb{display:flex}
+.gcK .fr{position:absolute;inset:0;border-radius:var(--r);padding:var(--fw);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);overflow:hidden;pointer-events:none}
+.gcK .fr .sw,.gcK .fr .run,.gcK .rim .sw{position:absolute;pointer-events:none}
+.gcK .fr .run{display:none}
+.gcK .in{position:absolute;inset:var(--fw);pointer-events:none}
+.gcK .gm{position:absolute;width:calc(var(--fw) + 4px);height:calc(var(--fw) + 4px);pointer-events:none;display:none}
+.gcK .gm.a{left:calc(var(--fw)/2 - 2px);top:calc(var(--fw)/2 - 2px)}.gcK .gm.b{right:calc(var(--fw)/2 - 2px);top:calc(var(--fw)/2 - 2px)}.gcK .gm.c{left:calc(var(--fw)/2 - 2px);bottom:calc(var(--fw)/2 - 2px)}.gcK .gm.d{right:calc(var(--fw)/2 - 2px);bottom:calc(var(--fw)/2 - 2px)}
+.gcK .bdg{position:absolute;left:calc(var(--fw) + 3px);top:calc(var(--fw) + 3px);font-size:10px;font-weight:900;line-height:1;padding:3px 5px;border-radius:5px;border:1.5px solid var(--ink);z-index:2}
+.gcK.s .bdg{font-size:7.5px;padding:2px 3px;border-width:1px;left:calc(var(--fw) + 1px);top:calc(var(--fw) + 1px)}.gcK.l .bdg{font-size:12px;padding:4px 7px}
+.gcK .cap{position:absolute;left:var(--fw);right:var(--fw);bottom:var(--fw);padding:18px 7px 6px;background:linear-gradient(to top,rgba(18,8,34,.8),rgba(18,8,34,.45) 55%,transparent);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);display:flex;flex-direction:column;line-height:1.25;pointer-events:none}
+.gcK .cap b{font-size:14px;font-weight:900}.gcK .cap small{font-size:10px;opacity:.92}
+.gcK.l .cap{padding:26px 10px 9px}.gcK.l .cap b{font-size:18px}.gcK.l .cap small{font-size:11.5px}
+.gcK.s .cap{padding:9px 2px 2px;text-align:center}.gcK.s .cap b{font-size:9.5px}
+.gcK .tg{position:absolute;right:calc(var(--fw) + 2px);top:calc(var(--fw) + 2px);font-size:8.5px;font-weight:900;color:#fff;background:rgba(18,8,34,.7);border-radius:5px;padding:1px 3px;z-index:2}.gcK .tg em{font-style:normal;color:#ffd23f}
+.gcK .nw{position:absolute;right:calc(var(--fw) + 1px);top:calc(var(--fw) + 1px);font-size:8px;font-weight:900;background:#ff3d55;color:#fff;border-radius:4px;padding:1px 3px;z-index:2}
+.gcK .os{position:absolute;right:calc(var(--fw) + 1px);bottom:calc(var(--fw) + 14px);font-size:8.5px;font-weight:900;background:#ff4f9a;color:#fff;border-radius:50%;width:15px;height:15px;line-height:15px;text-align:center;z-index:2}
+.gcK.l .os{width:22px;height:22px;line-height:22px;font-size:12px;bottom:calc(var(--fw) + 44px)}
+/* R：銀色の細い二重枠と四隅のドット */
+.gcK.rR{--fw:4px}.gcK.rR.s{--fw:2.5px}.gcK.rR.l{--fw:6px}
+.gcK.rR .fr{background:linear-gradient(135deg,#ffffff,#c4ccdb 35%,#f6f8fc 55%,#9aa4ba 80%,#e8ecf4)}
+.gcK.rR .in{box-shadow:0 0 0 1px #5d6680,inset 0 0 0 1px rgba(255,255,255,.75)}
+.gcK.rR .gm{display:block;width:4px;height:4px;background:#fff;box-shadow:0 0 0 1px #5d6680}
+.gcK.rR .bdg{background:linear-gradient(#ffffff,#cfd6e4);color:var(--ink)}
+/* SR：パール調の枠、紫の宝石、斜めの反射 */
+.gcK.rSR .fr{background:linear-gradient(135deg,#ffffff,#e8dcff 22%,#ffe6f3 45%,#d6c6ff 70%,#ffffff)}
+.gcK.rSR .fr .sw{inset:-40%;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.95) 50%,transparent 58%);animation:gcSweep 3.8s linear infinite}
+.gcK.rSR .in{box-shadow:0 0 0 1px #7b52c9}
+.gcK.rSR .gm{display:block;transform:rotate(45deg);background:linear-gradient(135deg,#e6d2ff,#9a5cff 45%,#5b23b8);box-shadow:0 0 0 1px var(--ink),inset 1px 1px 0 rgba(255,255,255,.8)}
+.gcK.rSR .bdg{background:linear-gradient(135deg,#b98cff,#7b3fe4);color:#fff}
+/* SSR：金の多重枠、王冠、宝石、虹色の反射 */
+.gcK.rSSR{--fw:6px}.gcK.rSSR.s{--fw:3.5px}.gcK.rSSR.l{--fw:9px}
+.gcK.rSSR .fr{background:linear-gradient(135deg,#fff6c4,#e0a516 20%,#fff1a0 40%,#b47800 60%,#ffe27a 80%,#c98a00)}
+.gcK.rSSR .fr .sw{left:50%;top:50%;width:170%;aspect-ratio:1;transform:translate(-50%,-50%);background:conic-gradient(#ff5d7a,#ffb347,#fff06a,#6cff9a,#5bd6ff,#7c8bff,#e07bff,#ff5d7a);mix-blend-mode:overlay;opacity:.6;animation:gcSpin 6s linear infinite}
+.gcK.rSSR .in{box-shadow:0 0 0 1px #6b4200,inset 0 0 0 1.5px #ffe680}
+.gcK.rSSR .rim{position:absolute;inset:calc(var(--fw) + 1px);padding:2px;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);overflow:hidden;pointer-events:none;opacity:.85}
+.gcK.rSSR.s .rim{padding:1px}
+.gcK.rSSR .rim .sw{left:50%;top:50%;width:170%;aspect-ratio:1;transform:translate(-50%,-50%);background:conic-gradient(#ff5d7a,#ffb347,#fff06a,#6cff9a,#5bd6ff,#7c8bff,#e07bff,#ff5d7a);animation:gcSpin 4s linear infinite}
+.gcK.rSSR .crown{position:absolute;left:50%;top:-12px;width:27px;height:18px;transform:translateX(-50%);background:url(${GC_CROWN_URL}) center/contain no-repeat;image-rendering:pixelated;filter:drop-shadow(0 1px 0 var(--ink)) drop-shadow(0 -1px 0 var(--ink));z-index:3}
+.gcK.rSSR.s .crown{width:15px;height:10px;top:-7px}.gcK.rSSR.l .crown{width:36px;height:24px;top:-16px}
+.gcK.rSSR .gm{display:block;transform:rotate(45deg);background:linear-gradient(135deg,#ffd0dc,#ff3d6e 50%,#a3002c);box-shadow:0 0 0 1px var(--ink),inset 1px 1px 0 rgba(255,255,255,.85)}
+.gcK.rSSR .gm.b,.gcK.rSSR .gm.c{background:linear-gradient(135deg,#d0f2ff,#2fa8ff 50%,#0057a3)}
+.gcK.rSSR .bdg{background:linear-gradient(90deg,#ffd23f,#fff3b0,#ffd23f);color:var(--ink)}
+@keyframes gcSweep{0%{transform:translateX(-70%)}60%,100%{transform:translateX(70%)}}
+@keyframes gcSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+/* カード裏 */
+.gcK.back .bk{position:absolute;inset:0;border-radius:var(--r);background:url(${GC_BACK_URL}) center/100% 100%;image-rendering:pixelated}
+.gcK.back{box-shadow:0 0 0 2px var(--ink)}
+.gcK .lk{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:9px;font-weight:900;color:#fff;text-shadow:0 1px 0 #000;opacity:.85}
+.gcGrid .gcK.back{opacity:.62}
+/* 公開の光 */
+.gcK.lit.rR{box-shadow:0 0 0 2px var(--ink),0 0 14px 3px rgba(255,255,255,.75)}
+.gcK.lit.rSR{box-shadow:0 0 0 2px var(--ink),0 0 16px 4px rgba(165,107,255,.85)}
+.gcK.lit.rSSR{box-shadow:0 0 0 2px var(--ink),0 0 22px 6px rgba(255,210,63,.9)}
+.gcK.revSR .fr .run{display:block;left:50%;top:50%;width:170%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(-90deg);background:conic-gradient(transparent 0 280deg,rgba(185,140,255,.35) 300deg,#ffffff 350deg,#b98cff 356deg,transparent 360deg);animation:gcRun 1.1s ease-out 1 forwards}
+@keyframes gcRun{from{transform:translate(-50%,-50%) rotate(-90deg);opacity:1}90%{opacity:1}to{transform:translate(-50%,-50%) rotate(270deg);opacity:0}}
+.gcK.revSSR .fr{animation:gcGoldOn .9s ease-out 1}@keyframes gcGoldOn{0%{filter:brightness(.55)}35%{filter:brightness(1.6)}100%{filter:brightness(1.1)}}
+.gcK.revR .fr{animation:gcSilverOn .5s ease-out 1}@keyframes gcSilverOn{0%{filter:brightness(2)}100%{filter:none}}
+/* ---- 開封 ---- */
+#gcOpen{position:fixed;inset:0;z-index:70;background:#000;display:none;overflow:hidden}#gcOpen.on{display:block}
+#gcCv{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated}
+#gcLayer{position:absolute;inset:0;pointer-events:none}
+.gcSlot{position:absolute;transform-origin:50% 50%}.gcSlot>.gcK,#gcLayer>.gcK{position:absolute;inset:0;width:100%;height:100%}
+#gcLayer>.bigShow{position:absolute;inset:auto;transform-origin:50% 50%}
+#gcFlash{position:absolute;inset:0;pointer-events:none;opacity:0}
+#gcFlash.w{background:#fff;animation:gcFl .42s ease-out}#gcFlash.p{background:radial-gradient(circle,rgba(185,140,255,.55),rgba(90,40,180,.25) 60%,transparent);animation:gcFl .7s ease-out}#gcFlash.g{background:radial-gradient(circle,rgba(255,236,150,.75),rgba(255,180,0,.25) 60%,transparent);animation:gcFl .8s ease-out}
+@keyframes gcFl{0%{opacity:1}100%{opacity:0}}
+#gcSkip{position:absolute;right:12px;top:calc(12px + var(--st));z-index:3;border:2.5px solid #fff;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-weight:900;padding:7px 14px;font-size:13px}
+#gcTapHint{position:absolute;left:0;right:0;bottom:calc(28px + var(--sb));text-align:center;color:#fff;font-weight:900;letter-spacing:.2em;opacity:0;transition:opacity .3s}#gcTapHint.on{opacity:1;animation:gcBlink 1s infinite}
+@keyframes gcBlink{50%{opacity:.4}}
+/* ---- モーダル ---- */
 #gcModal{position:fixed;inset:0;z-index:60;display:none;background:rgba(26,12,46,.6);padding:calc(10px + var(--st)) 10px calc(10px + var(--sb))}
-#gcModal.on{display:flex;align-items:center;justify-content:center}
+#gcModal.on{display:flex;align-items:center;justify-content:center}#gcModal.sheet.on{align-items:flex-end;padding:0}
 .gcMW{background:var(--cream);border:3px solid var(--ink);border-radius:18px;width:100%;max-width:460px;max-height:100%;display:flex;flex-direction:column;box-shadow:0 6px 0 var(--ink)}
+#gcModal.sheet .gcMW{border-radius:20px 20px 0 0;max-width:none;padding-bottom:var(--sb);animation:gcSheet .22s ease-out}@keyframes gcSheet{from{transform:translateY(40%)}}
 .gcMH{font-weight:900;font-size:17px;padding:12px 14px 8px;border-bottom:2px dashed rgba(58,31,92,.2)}.gcMH small{font-size:12px;color:var(--ink2)}
 .gcMB{overflow-y:auto;padding:10px 12px;flex:1;-webkit-overflow-scrolling:touch}
 .gcMF{display:flex;gap:8px;padding:10px 12px 12px}.gcMF .btn{flex:1}
 .gcNote{font-size:12px;line-height:1.5;margin:0 0 8px}
 .gcTbl{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px}.gcTbl th,.gcTbl td{border:2px solid rgba(58,31,92,.25);padding:4px;text-align:center}
-.gcRSet{font-weight:900;font-size:12.5px;margin:10px 0 5px}
+.gcRSet{font-weight:900;font-size:12.5px;margin:12px 0 6px}
 .gcRGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:3px 10px;font-size:11.5px}.gcRGrid span{display:flex;justify-content:space-between}.gcRGrid span.osh{color:#e0405a;font-weight:900}
-.gcFilt{display:flex;gap:4px;overflow-x:auto;padding:8px 12px 0}.gcFilt button{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:900;font-size:12px;padding:4px 9px;white-space:nowrap}
+.gcRar{display:inline-block;font-size:10px;font-weight:900;border:2px solid var(--ink);border-radius:6px;padding:0 5px;margin-right:3px;vertical-align:1px;color:var(--ink)}
+.gcRar.rR{background:#e6ebf5}.gcRar.rSR{background:#a56bff;color:#fff}.gcRar.rSSR{background:linear-gradient(90deg,#ffd23f,#fff1a8,#ffd23f)}
+.gcFilt{display:flex;gap:4px;overflow-x:auto;padding:8px 12px 0;flex:none}.gcFilt button{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:900;font-size:12px;padding:4px 9px;white-space:nowrap}
 .gcFilt button.on{background:var(--oc,#8b5cf6);color:#fff}
-.gcGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.gcGrid.res{grid-template-columns:repeat(5,1fr)}
-.gcCard{position:relative;aspect-ratio:4/5;border:3px solid var(--ink);border-radius:8px;overflow:hidden;background:#140a24;padding:0}
-.gcCard.rSR{box-shadow:0 0 0 2px #a56bff}.gcCard.rSSR{box-shadow:0 0 0 2px #ffd23f,0 0 8px #ffd23f}
-.gcCard.lock{background:#2a1d44}.gcBack{position:absolute;inset:4px;background:repeating-linear-gradient(45deg,#6b3fb5 0 4px,#8b5cf6 4px 8px);border-radius:4px;opacity:.55}
-.gcCR{position:absolute;left:2px;top:2px;font-size:9px;font-weight:900;background:#fff;border:1.5px solid var(--ink);border-radius:4px;padding:0 3px}
-.gcCard.rSSR .gcCR{background:#ffd23f}.gcCard.rSR .gcCR{background:#a56bff;color:#fff}
-.gcCN{position:absolute;left:0;right:0;bottom:0;font-size:10px;font-weight:900;color:#fff;background:rgba(20,10,36,.78);text-align:center;padding:1px 0}
-.gcLB{position:absolute;right:2px;top:2px;font-size:9px;color:#ffd23f;text-shadow:0 1px 0 #000}
-.gcNew{position:absolute;right:2px;top:2px;font-size:9px;font-weight:900;background:#ff3d55;color:#fff;border-radius:4px;padding:0 3px}
-.gcOshiMk{position:absolute;left:2px;bottom:16px;font-size:9px;font-weight:900;background:#ff4f9a;color:#fff;border-radius:50%;width:15px;height:15px;line-height:15px;text-align:center}
-.gcDet{display:flex;flex-direction:column;gap:10px}
-.gcDetPh{width:min(100%,calc(52vh * .8));aspect-ratio:4/5;margin:0 auto;border:3px solid var(--ink);border-radius:12px;overflow:hidden}
-.gcDetPh.rSSR{box-shadow:0 0 0 3px #ffd23f}.gcDetPh.rSR{box-shadow:0 0 0 3px #a56bff}
-.gcInfo .nm{font-size:20px;font-weight:900}.gcInfo .cs{font-size:12.5px;margin-bottom:6px}.gcInfo .row,.gcConf .row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:4px 0;border-bottom:1px dashed rgba(58,31,92,.2)}
+.gcGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 9px;padding:8px 3px 4px}.gcGrid.res{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 7px}
+.gcGrid .gcK{width:100%}
+.gcOshiGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gcOshiGrid button{border:2.5px solid var(--ink);border-radius:12px;background:#fff;font-weight:900;font-size:14px;padding:10px 6px;display:flex;align-items:center;gap:6px}
+.gcOshiGrid button i{width:12px;height:12px;border-radius:50%;background:var(--oc,#ccc);border:2px solid var(--ink);flex:none}
+.gcOshiGrid button.on{background:var(--oc,#ddd2ff);color:#fff;text-shadow:0 1px 0 var(--ink);box-shadow:0 3px 0 var(--ink)}
+.gcDet{display:flex;flex-direction:column;gap:12px}.gcDetK{width:min(100%,calc(50vh * .8));margin:12px auto 0}.gcDetK .gcK{width:100%}
+.gcInfo .nm{font-size:20px;font-weight:900}.gcInfo .cs{font-size:12.5px;margin-bottom:6px}.gcInfo .row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:4px 0;border-bottom:1px dashed rgba(58,31,92,.2)}
 .gcInfo .lb{color:#e0a000;font-size:16px}.gcInfo .lb small{color:var(--ink2);font-size:11px}
-.gcFT{display:flex;gap:10px;align-items:center;margin-bottom:8px}.gcFTph{width:66px;aspect-ratio:4/5;border:2.5px solid var(--ink);border-radius:8px;overflow:hidden;flex:none}.gcFT small{display:block;font-size:11px}
-.gcMatList{display:flex;flex-direction:column;gap:6px}.gcMat{display:flex;align-items:center;gap:8px;border:2.5px solid var(--ink);border-radius:10px;background:#fff;padding:5px;text-align:left}
-.gcMat .gcPh{width:44px;height:55px;flex:none;border-radius:6px}.gcMat div:not(.gcPh):not(.gcFb){flex:1;font-size:12px}.gcMat small{display:block;color:var(--ink2);font-size:11px}
-.gcMat .rt{font-weight:900;font-size:16px;color:#e0405a}.gcMat .rt.hi{color:#1aa35a}
-.gcEmpty{text-align:center;color:var(--ink2);font-size:13px;padding:16px}
-.gcConf .row b{text-align:right;font-size:13px}.gcConf .row b small{display:block;font-weight:700;color:var(--ink2);font-size:11px}.gcConf .row b.big{font-size:22px;color:#e0405a}
-.gcWarn{background:#ffe3e8;border:2px solid #e0405a;color:#b01c38;font-weight:900;font-size:12.5px;border-radius:8px;padding:6px 8px;margin:6px 0}
-.gcFR{text-align:center}.gcFRph{width:140px;aspect-ratio:4/5;margin:0 auto 10px;border:3px solid var(--ink);border-radius:10px;overflow:hidden}.gcFR .big{font-weight:900;font-size:18px}.gcFR .lb{color:#e0a000;font-size:22px}
-.gcFR.ok .gcFRph{box-shadow:0 0 0 4px #ffd23f,0 0 18px #ffd23f}.gcFR.ng .gcFRph{filter:grayscale(.4)}
+.gcFR{text-align:center}.gcFRk{width:150px;margin:14px auto 12px}.gcFRk .gcK{width:100%}.gcFR .big{font-weight:900;font-size:18px}.gcFR .lb{color:#e0a000;font-size:22px}.gcFR.ng .gcFRk{filter:grayscale(.4)}
 .gcTk{margin:6px auto 4px;max-width:300px;text-align:left;background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:6px 12px}
 .gcTk .r{display:flex;justify-content:space-between;font-weight:800;font-size:13px}.gcTk .nt{font-size:10.5px;color:var(--ink2);font-weight:700}.gcTk .hold{text-align:right;font-size:11px;color:var(--ink2)}
-#gcOpen{position:fixed;inset:0;z-index:70;background:#000;display:none;overflow:hidden}#gcOpen.on{display:block}
-#gcCv{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated}
-#gcLayer{position:absolute;inset:0;pointer-events:none}#gcLayer .gcPh .gcFb small,.gcCard .gcFb small{display:none}#gcLayer .gcPh .gcFb,.gcCard .gcFb{font-size:9px;padding:2px}.gcCard .gcFb b,#gcLayer .gcFb b{padding:1px 3px}#gcLayer .gcPh{position:absolute;border-radius:3px}
-#gcLayer .gcPh.rSR{animation:gcGlowP 1s infinite}#gcLayer .gcPh.rSSR{animation:gcGlowG 1.2s infinite}
-@keyframes gcGlowP{50%{box-shadow:0 0 16px 4px rgba(165,107,255,.9)}}@keyframes gcGlowG{50%{box-shadow:0 0 22px 6px rgba(255,210,63,.95)}}
-#gcSkip{position:absolute;right:12px;top:calc(12px + var(--st));z-index:3;border:2.5px solid #fff;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-weight:900;padding:7px 14px;font-size:13px}
-#gcTapHint{position:absolute;left:0;right:0;bottom:calc(28px + var(--sb));text-align:center;color:#fff;font-weight:900;letter-spacing:.2em;opacity:0;transition:opacity .3s}#gcTapHint.on{opacity:1;animation:gcBlink 1s infinite}
-@keyframes gcBlink{50%{opacity:.4}}
+/* ---- 合成タブ ---- */
+#fzBody{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;padding:0 12px 8px}
+#fzTop{flex:none;display:flex;align-items:center;gap:10px;background:#fff;border:3px solid var(--ink);border-radius:14px;padding:8px 10px;box-shadow:0 3px 0 var(--ink);min-height:82px}
+#fzTop .fzTK{width:56px}.fzTI{flex:1;display:flex;flex-direction:column;gap:1px;font-size:11.5px;min-width:0}.fzTI small{color:var(--ink2);font-weight:900;font-size:10.5px}.fzTI b{font-size:16px;font-weight:900}.fzTI .lb{color:#e0a000;font-weight:900}
+.fzChg{border:2.5px solid var(--ink);border-radius:10px;background:var(--lav);font-weight:900;padding:6px 10px;font-size:12.5px}
+.fzEmpty{flex:1;text-align:center;color:var(--ink2);font-weight:900;font-size:13px;padding:14px}
+#fzStep{flex:none}.fzSH{font-weight:900;font-size:13.5px;padding:2px 2px 0}.fzSH small{display:block;font-size:10.5px;color:var(--ink2)}
+#fzStep .gcFilt{padding:6px 0 0}
+#fzList{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.gcK .rt{position:absolute;right:calc(var(--fw) + 1px);top:calc(var(--fw) + 1px);font-size:9px;font-weight:900;background:#e0405a;color:#fff;border-radius:5px;padding:1px 4px;z-index:3}.gcK .rt.hi{background:#1aa35a}
+.gcK.sel{box-shadow:0 0 0 2px var(--ink),0 0 0 5px #ff3d77}.gcK.maxed{opacity:.4}
+#fzBar{display:none;flex:none}#fzBar.on{display:flex;gap:8px;align-items:center;background:#fff;border:3px solid var(--ink);border-radius:14px;padding:8px;box-shadow:0 3px 0 var(--ink)}
+.fzHint{flex:1;text-align:center;font-size:12px;color:var(--ink2);font-weight:900;padding:8px 0}
+.fzConf{flex:1;display:flex;gap:8px;align-items:center;min-width:0}.fzRate{text-align:center;flex:none}.fzRate small{display:block;font-size:10px;font-weight:900;color:var(--ink2)}.fzRate b{font-size:24px;color:#e0405a}.fzRate.hi b{color:#1aa35a}
+.fzUse{font-size:11px;display:flex;flex-direction:column;min-width:0}.fzUse small{font-size:10px;color:var(--ink2);font-weight:900}.fzUse b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fzUse em{font-style:normal;color:#b01c38;font-weight:900;font-size:10.5px}
+.fzGo{width:104px;height:56px;font-size:17px;letter-spacing:.04em;flex:none}
 `;document.head.appendChild(st);})();
 
 </script>
