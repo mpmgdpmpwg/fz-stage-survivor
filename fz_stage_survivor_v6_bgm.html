@@ -4573,4 +4573,187 @@ drawPlayerExtras=function(g){_drawPlayerExtras9(g);const B=G.i14&&G.i14.bag,bp=i
   else{const q=(B.cy%(bp.open+bp.shut))/bp.open;g.strokeStyle='rgba(201,160,255,.9)';g.lineWidth=3;g.beginPath();g.arc(B.x,B.y-2,20,-Math.PI/2,-Math.PI/2+TAU*(1-q));g.stroke();}};
 
 </script>
+<script>
+/* =========================================================
+   タイトル画面（起動直後）と、一時停止画面の改修
+   ========================================================= */
+(function(){
+const css=`
+#title{z-index:80;display:none;flex-direction:column;align-items:center;justify-content:space-evenly;padding:calc(10px + var(--st)) 16px calc(14px + var(--sb));overflow:hidden}
+#title.on{display:flex}
+#title .tLogo{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:4px;flex:none}
+#title .tLogo canvas{image-rendering:pixelated;display:block}
+#title .tSub{font-size:12px;font-weight:900;letter-spacing:.5em;color:#7b6a98;margin-left:.5em}
+#title .tStage{flex:1;min-height:150px;max-height:min(128vw,600px);width:100%;max-width:520px;position:relative;margin:6px 0}
+#title .tStage canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#title .tFoot{width:100%;max-width:420px;flex:none;display:flex;flex-direction:column;align-items:center;gap:8px}
+#title .tFoot .btn{height:64px;font-size:24px;letter-spacing:.3em;--mc:#ff3d55;--mct:#fff}
+#title .tHint{font-size:11px;font-weight:800;color:#7b6a98}
+#title .tFlash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 55%,rgba(255,252,235,1) 0,rgba(255,240,200,.85) 30%,rgba(255,220,240,.5) 60%,rgba(255,255,255,0) 100%)}
+#title.go .tFlash{animation:tFlash .6s ease-in forwards}
+@keyframes tFlash{0%{opacity:0}60%{opacity:.9}100%{opacity:1}}
+#title.out{animation:tOut .35s ease-out forwards}
+@keyframes tOut{to{opacity:0}}
+/* 一時停止 */
+#pause.pz9{padding:calc(10px + var(--st)) 12px calc(10px + var(--sb));background:rgba(58,31,92,.55)}
+#pause .pzPanel{width:100%;max-width:420px;height:100%;max-height:760px;display:flex;flex-direction:column;background:#fff;border:5px solid #3a1f5c;border-radius:24px;box-shadow:0 0 0 4px #c9b8ff,0 8px 0 4px #3a1f5c;overflow:hidden}
+#pause .pzHead{flex:none;padding:12px 14px 10px;background:linear-gradient(#f1ebff,#fff);border-bottom:3px solid #3a1f5c;display:flex;align-items:center;gap:10px}
+#pause .pzHead .pzT{font-size:13px;font-weight:900;color:#7b6a98;letter-spacing:.2em}
+#pause .pzHead .pzWho{font-size:19px;font-weight:900;color:#3a1f5c;line-height:1.15}
+#pause .pzHead .pzLv{margin-left:auto;font-size:16px;font-weight:900;color:#fff;background:var(--pc,#ff3d55);border:3px solid #3a1f5c;border-radius:12px;padding:3px 10px;box-shadow:0 3px 0 #3a1f5c;white-space:nowrap}
+#pause .pzFace{width:44px;height:44px;border-radius:12px;border:3px solid #3a1f5c;background:var(--pcl,#ffd0d8);display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
+#pause .pzList{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 12px 14px;background:#fff8ec}
+#pause .pzG{margin:10px 2px 6px;font-size:13px;font-weight:900;color:#3a1f5c;display:flex;align-items:center;gap:8px}
+#pause .pzG::after{content:'';flex:1;height:3px;background:#ddd2ff;border-radius:3px}
+#pause .pzG em{font-style:normal;background:#3a1f5c;color:#fff;border-radius:999px;padding:1px 9px;font-size:12px}
+#pause .pzC{width:100%;text-align:left;display:block;background:#fff;border:3px solid #3a1f5c;border-radius:16px;box-shadow:0 4px 0 #3a1f5c;padding:9px 10px;margin:0 0 10px;color:#3a1f5c;font:inherit}
+#pause .pzC .row{display:flex;gap:10px;align-items:center}
+#pause .pzC .ic{width:46px;height:46px;flex:none;border-radius:12px;background:var(--cc,#f1ebff);border:2.5px solid #3a1f5c;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#pause .pzC .ic canvas{image-rendering:pixelated}
+#pause .pzC .tx{flex:1;min-width:0}
+#pause .pzC .nm{font-size:15.5px;font-weight:900;line-height:1.25;word-break:break-word;overflow-wrap:anywhere}
+#pause .pzC .lv{display:inline-block;margin-left:6px;font-size:13px;font-weight:900;color:#fff;background:#3a1f5c;border-radius:8px;padding:0 6px;vertical-align:1px}
+#pause .pzC .tg{display:inline-block;margin-left:4px;font-size:12px;font-weight:900;border-radius:8px;padding:0 6px;vertical-align:1px;border:2px solid #3a1f5c}
+#pause .pzC .tg.aw{background:#ff3d55;color:#fff}
+#pause .pzC .tg.lb{background:linear-gradient(90deg,#ffd23f,#ff9b30);color:#2a1630}
+#pause .pzC .sm{font-size:12.5px;font-weight:700;color:#5b3f86;line-height:1.4;margin-top:2px}
+#pause .pzC .ar{flex:none;font-size:14px;font-weight:900;color:#7b6a98;transition:transform .15s}
+#pause .pzC.open .ar{transform:rotate(180deg)}
+#pause .pzC .dt{display:none;margin-top:9px;padding-top:8px;border-top:2.5px dashed #ddd2ff;font-size:12.5px;font-weight:700;line-height:1.55;color:#3a1f5c}
+#pause .pzC.open .dt{display:block}
+#pause .pzC .dt h5{margin:6px 0 2px;font-size:12px;font-weight:900;color:#7b6a98;letter-spacing:.1em}
+#pause .pzC .dt ul{margin:0;padding-left:1.1em}
+#pause .pzC .dt li{margin:1px 0}
+#pause .pzC .dt .now{color:#b0142e;font-weight:900}
+#pause .pzC .dt .pr{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:2px}
+#pause .pzC .dt .pr span{background:#f1ebff;border:2px solid #ddd2ff;border-radius:8px;padding:0 6px;font-size:12px;font-weight:800}
+#pause .pzEmpty{font-size:12.5px;font-weight:700;color:#7b6a98;padding:2px 4px 8px}
+#pause .pzFoot{flex:none;padding:10px 12px 12px;border-top:3px solid #3a1f5c;background:#fff;display:flex;flex-direction:column;gap:8px}
+#pause .pzFoot .btn{height:58px;font-size:22px;--mc:#ff3d55;--mct:#fff}
+#pause .pzFoot .row2{display:flex;gap:8px}
+#pause .pzFoot .row2 .btn{height:42px;font-size:14px;letter-spacing:.05em;box-shadow:0 4px 0 #3a1f5c}
+`;
+const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
+// タイトル画面の部品
+const t=document.createElement('div');t.id='title';t.className='screen pop-bg';
+t.innerHTML='<div class="tLogo" id="tLogo"></div><div class="tStage"><canvas id="tStageCv"></canvas></div><div class="tFoot"><button class="btn" id="tStart">スタート</button><div class="tHint">タップでライブ会場へ</div></div><div class="tFlash"></div>';
+$('app').appendChild(t);
+// 一時停止画面の部品（ボタンのidは今までと同じ）
+const pz=$('pause');pz.classList.add('pz9');
+pz.innerHTML='<div class="pzPanel"><div class="pzHead"><div class="pzFace" id="pzFace"></div><div><div class="pzT">一時停止</div><div class="pzWho" id="pzWho"></div></div><div class="pzLv" id="pzLv"></div></div>'+
+ '<div class="pzList" id="pzList"></div><div id="buildTxt" style="display:none"></div>'+
+ '<div class="pzFoot"><button class="btn" id="resumeBtn">再開</button><div class="row2"><button class="btn sub small" id="bgmBtn">BGM</button><button class="btn sub small" id="seBtn">SE</button><button class="btn sub small" id="quitBtn">リタイア</button></div></div></div>';
+})();
+
+/* ---------- タイトル画面 ---------- */
+let TITLE_ON=false,TITLE_GO=0;
+const TITLE_ROWS={back:['suzuka','ruka','mana','noel'],front:['karen','amane','yui']};
+function showTitle(){
+  TITLE_ON=true;TITLE_GO=0;const el=$('title');el.classList.remove('go','out');el.classList.add('on');setScreen('title');
+  layoutTitle();requestAnimationFrame(titleLoop);
+}
+function layoutTitle(){
+  const lg=$('tLogo');lg.innerHTML='';const maxW=Math.min(VW,480)-40,small=VH<640;
+  const t1=pixText('FRUITS ZIPPER','#8b5cf6','#3a1f5c',maxW*.8,small?3:4),t2=pixText('STAGE SURVIVOR','#ff3d55','#b0142e',maxW,small?4:5);
+  const sub=document.createElement('div');sub.className='tSub';sub.textContent='ドット・ライブサバイバー';lg.append(t1,t2,sub);
+  const cv=$('tStageCv'),r=cv.parentNode.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1);cv.width=Math.max(10,Math.round(r.width*d));cv.height=Math.max(10,Math.round(r.height*d));cv._d=d;
+}
+function titleLoop(now){if(!TITLE_ON)return;drawTitleStage(now/1000);requestAnimationFrame(titleLoop);}
+function drawTitleStage(t){
+  const cv=$('tStageCv'),g=cv.getContext('2d'),d=cv._d||1,w=cv.width/d,h=cv.height/d;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.imageSmoothingEnabled=false;
+  const go=TITLE_GO?Math.min(1,(performance.now()-TITLE_GO)/600):0;
+  // 照明（ステージ奥から）
+  const P=(x,y,ww,hh,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),Math.round(ww),Math.round(hh));};
+  // 大きさ：横幅（手前3人・奥4人）と高さの両方に収まるように
+  let fh=Math.min((w/3.05)*1.095,h*.52),bh=Math.min((w/4.15)*1.095,fh*.86);let total=bh*.9+fh*.82+fh*.22;if(total>h*.97){const k=h*.97/total;fh*=k;bh*=k;total*=k;}
+  const top0=Math.max(4,(h-total)*.62),backBase=top0+bh*.9,frontBase=backBase+fh*.82,cx=w/2,front=frontBase;
+  for(let i=0;i<5;i++){const a=Math.sin(t*.7+i*1.3)*.25,x0=w*(.1+i*.2),col=['#ff3d55','#ffd93d','#8b5cf6','#62c6ff','#ff7ab8'][i];g.save();g.globalAlpha=.16+.1*Math.sin(t*2+i)+go*.25;g.fillStyle=col;g.beginPath();g.moveTo(x0-6,0);g.lineTo(x0+6,0);g.lineTo(cx+(x0-cx)*.3+Math.sin(a)*w*.3+60,front);g.lineTo(cx+(x0-cx)*.3+Math.sin(a)*w*.3-60,front);g.closePath();g.fill();g.restore();}
+  const step=Math.max(2,Math.round(w/170));
+  const riser=(y,hh,x0,x1,top,face,edge)=>{P(x0,y,x1-x0,hh,'#3a1f5c');P(x0+step,y+step,x1-x0-step*2,hh*.32,top);P(x0+step,y+hh*.32+step,x1-x0-step*2,hh*.68-step*2,face);
+    for(let x=x0+step*4;x<x1-step*4;x+=step*10){const on=Math.floor(t*4+x/step/10)%3===0||go>.3;P(x,y+hh*.55,step*3,step*2,on?'#ffd93d':edge);}};
+  const bw=Math.min(w*.94,bh*4.6),fw=Math.min(w,fh*3.6);
+  // 奥の壁（LED）と手前の床
+  const wy=Math.max(2,backBase-bh*1.25);P(cx-bw/2-step*2,wy,bw+step*4,backBase-wy,'#3a1f5c');P(cx-bw/2,wy+step*2,bw,backBase-wy-step*2,'#4a2f72');
+  for(let yy=wy+step*5;yy<backBase-step*3;yy+=step*6)for(let xx=cx-bw/2+step*3;xx<cx+bw/2-step*3;xx+=step*6){const k=(Math.floor(xx/step/6)+Math.floor(yy/step/6)+Math.floor(t*3))%7;if(k<2){P(xx,yy,step*3,step*3,k?'#ff7ab8':'#ffd93d');}}
+  if(frontBase<h){P(0,frontBase+fh*.18,w,h-frontBase,'#ffe6f1');for(let yy=frontBase+fh*.18;yy<h;yy+=step*8)P(0,yy,w,step,'#efb3cf');}
+  riser(backBase-step*2,fh*.16,cx-bw/2,cx+bw/2,'#ffe6f1','#ddd2ff','#b9a6e6');
+  riser(frontBase-step*2,fh*.22,cx-fw/2,cx+fw/2,'#fff0bf','#ffd6e8','#efb3cf');
+  const ready=typeof PORTRAIT!=='undefined'&&PORTRAIT.amane;
+  const draw=(id,x,yb,hh,i)=>{const img=ready&&PORTRAIT[id];const bob=Math.round(Math.sin(t*2.4+i*.9)*1.5);
+    g.fillStyle='rgba(58,31,92,.22)';g.beginPath();g.ellipse(x,yb,hh*.2,hh*.05,0,0,TAU);g.fill();
+    if(img){const ww=img.width/img.height*hh;g.drawImage(img,Math.round(x-ww/2),Math.round(yb-hh+bob),Math.round(ww),Math.round(hh));}};
+  TITLE_ROWS.back.forEach((id,i)=>draw(id,cx+(i-1.5)*bw/4.15,backBase,bh,i));
+  TITLE_ROWS.front.forEach((id,i)=>draw(id,cx+(i-1)*fw/3.15,frontBase,id==='amane'?fh*1.06:fh,i+4));
+  // きらきら
+  for(let i=0;i<14;i++){const x=(i*97.3+t*18*(i%2?1:-1))%w,y=(i*53.1)%(h*.8),on=Math.floor(t*3+i)%2;if(!on)continue;const s=step;P((x+w)%w,y,s,s*3,i%3?'#ffd93d':'#ffffff');P((x+w)%w-s,y+s,s*3,s,i%3?'#ffd93d':'#ffffff');}
+  if(go){g.fillStyle=`rgba(255,250,230,${go*.55})`;g.fillRect(0,0,w,h);}
+}
+function startFromTitle(){
+  if(TITLE_GO||!TITLE_ON)return;audioInit();sfx('tap');sfx('lvup');TITLE_GO=performance.now();$('title').classList.add('go');
+  setTimeout(()=>{TITLE_ON=false;openTab('home');const el=$('title');el.classList.add('out');setTimeout(()=>{el.classList.remove('on','go','out');},360);},600);
+}
+$('tStart').onclick=startFromTitle;
+// 起動直後にタイトルを出す（init のあと）
+// init がまだなら包む／もう終わっていればすぐ出す
+if(window.FZ){showTitle();}else{const _init9=init;init=function(){_init9();showTitle();};}
+const _setScreen9=setScreen;
+setScreen=function(s){_setScreen9(s);if(s!=='title'&&TITLE_ON&&!TITLE_GO){TITLE_ON=false;$('title').classList.remove('on');}};
+window.addEventListener('resize',()=>{if(TITLE_ON)layoutTitle();});
+window.addEventListener('keydown',e=>{if(TITLE_ON&&(e.code==='Enter'||e.code==='Space')){e.preventDefault();startFromTitle();}});
+
+/* ---------- 一時停止：取得したものの一覧 ---------- */
+const PZ_LAB={iv:['間隔','秒'],cd:['再発動まで','秒'],every:['発動','回ごと'],dur:['持続','秒'],life:['持続','秒'],steamT:['湯気','秒'],stop:['足止め','秒'],foam:['泡','秒'],spdT:['加速','秒'],open:['吸収','秒'],shut:['閉じる','秒'],win:['受付','秒'],still:['立ち止まり','秒'],cook:['炊きあがり','秒'],tick:['刻み','秒'],
+ r:['範囲',''],range:['範囲',''],len:['長さ',''],w:['幅',''],dist:['距離',''],pull:['引き寄せ',''],rng:['跳ねる範囲',''],wr:['衝撃波',''],fanR:['扇の範囲',''],steamR:['湯気の範囲',''],pop:['弾ける範囲',''],ext:['光の伸び',''],bolt:['落雷',''],second:['二度目の衝撃波',''],
+ dmg:['威力','×'],bigMul:['大型への威力','×'],mul:['倍率','×'],size:['大きさ','×'],big:['大きさ','×'],
+ share:['伝わる','%'],cut:['短縮','%'],mag:['回収範囲','+%'],rg:['攻撃範囲','+%'],front:['正面','+%'],buff:['アピール','+%'],chance:['確率','%'],gain:['ゲージ','+%'],sp:['ゲージ','+%'],back:['返る量','%'],
+ n:['数',''],b:['跳ね返り',''],cap:['上限',''],per:['弾数',''],pairs:['組数',''],need:['必要',''],heal:['回復',''],kb:['押す力',''],push:['押す力',''],split:['分裂',''],k:['数',''],onigiri:['おにぎり回復',''],th:['使うHP','%']};
+function pzVal(k,v){const L=PZ_LAB[k];if(!L||typeof v!=='number')return null;const u=L[1],r=x=>Math.round(x*100)/100;
+  if(u==='×')return k==='dmg'?`威力 アピール力×${r(v)}`:`${L[0]} ×${r(v)}`;if(u==='%')return`${L[0]} ${Math.round(v*100)}％`;if(u==='+%')return`${L[0]} +${Math.round(v*100)}％`;if(u==='秒')return`${L[0]} ${r(v)}秒`;if(u==='回ごと')return`${L[0]} ${Math.round(v)}回ごと`;return`${L[0]} ${Math.round(v*10)/10}`;}
+const SK_ART={koban:'koban',biyou:'mascara',ramen:'ramen',piano:'piano',sukusuku:'macaron',charm:'omamori',cooker:'cooker'};
+function pzIcon(kind,id){if(kind==='it')return artIcon(ITI[id].art,36);if(kind==='sk'&&SK_ART[id]&&ART[SK_ART[id]])return artIcon(SK_ART[id],36);return mkSpr(G.op,'face',2.1);}
+function pzCard(o){
+  const b=document.createElement('button');b.className='pzC';b.style.setProperty('--cc',o.col||'#f1ebff');
+  b.innerHTML='<div class="row"><div class="ic"></div><div class="tx"><div class="nm"></div><div class="sm"></div></div><div class="ar">▼</div></div><div class="dt"></div>';
+  b.querySelector('.ic').appendChild(o.icon);const nm=b.querySelector('.nm');nm.textContent=o.name;
+  const lv=document.createElement('span');lv.className='lv';lv.textContent=`Lv.${o.lv}`;nm.appendChild(lv);
+  for(const[tx,cl]of o.tags||[]){const s=document.createElement('span');s.className='tg '+cl;s.textContent=tx;nm.appendChild(s);}
+  b.querySelector('.sm').textContent=o.sum;const dt=b.querySelector('.dt');
+  for(const sec of o.det){const h=document.createElement('h5');h.textContent=sec.h;dt.appendChild(h);
+    if(sec.list){const ul=document.createElement('ul');sec.list.forEach(([tx,now])=>{const li=document.createElement('li');li.textContent=tx;if(now)li.className='now';ul.appendChild(li);});dt.appendChild(ul);}
+    if(sec.text){const p=document.createElement('div');p.textContent=sec.text;dt.appendChild(p);}
+    if(sec.params){const pr=document.createElement('div');pr.className='pr';for(const x of sec.params){const s=document.createElement('span');s.textContent=x;pr.appendChild(s);}dt.appendChild(pr);}}
+  b.onclick=e=>{e.stopPropagation();b.classList.toggle('open');sfx('tap');};
+  return b;
+}
+function pzParams(P){const out=[];if(!P)return out;for(const k in P){const s=pzVal(k,P[k]);if(s)out.push(s);}return out;}
+function pzLbSec(t,id){const s=typeof lbStage==='function'?lbStage(t,id):0;if(!s)return null;const sp=lbSpec(t,id)||[];return{h:`限界突破${ROMAN[s]}（エンドレス）`,text:lbDesc(sp,s).replace(/ [^ ・]+→/g,' ')};}
+function renderPause(){
+  const m=MB[G.op],list=$('pzList');list.innerHTML='';
+  $('pzWho').textContent=m.name;$('pzLv').textContent=`キャラ Lv ${G.lv}`;const pf=$('pzFace');pf.innerHTML='';pf.appendChild(mkSpr(G.op,'face',2.2));
+  $('pause').style.setProperty('--pc',m.color);$('pause').style.setProperty('--pcl',lightOf(m.color));
+  const grp=(t,extra)=>{const h=document.createElement('div');h.className='pzG';h.textContent=t;if(extra){const e=document.createElement('em');e.textContent=extra;h.appendChild(e);}list.appendChild(h);};
+  // 通常武器
+  grp('通常武器');const K=KIT[G.op],P=G.S.N,L=WL(),lv=G.wLv,lbw=typeof lbStage==='function'?lbStage('w',G.op):0;
+  const now=[[K.n[1],true]];if(lv>=4)now.push([`Lv.4 挙動変化：${K.n4}`,true]);if(lv>=7)now.push([`Lv.7 ${K.n7}`,true]);
+  const lvl=[];for(let l=2;l<=lv;l++){if(l===4||l===7)continue;const tx=DATA.WTXT[l];if(tx)lvl.push([`Lv.${l} ${tx}`,l===lv]);}
+  const wp=[];const base=P.cd||P.beat;if(base)wp.push(`${P.beat?'1拍':'間隔'} ${(base*cdMul()).toFixed(2)}秒`);else if(P.spin)wp.push(`回転 ${(P.spin/cdMul()).toFixed(1)}`);wp.push(`威力 アピール力×${(P.dmg*L.d).toFixed(2)}`,`当たり幅 ×${L.s.toFixed(2)}`);
+  const wDet=[{h:'今できること',list:now},...(lvl.length?[{h:'これまでの強化',list:lvl}]:[]),{h:'現在の性能',params:wp}];const lbS=pzLbSec('w',G.op);if(lbS)wDet.push(lbS);
+  list.appendChild(pzCard({icon:mkSpr(G.op,'face',2.1),name:wName(G.op),lv,col:lightOf(m.color),tags:[...(lv>=7?[['覚醒','aw']]:[]),...(lbw?[[`突破${ROMAN[lbw]}`,'lb']]:[])],
+    sum:lv>=7?K.n7.replace(/^覚醒：/,''):lv>=4?K.n4:K.n[1],det:wDet}));
+  // 固有スキル
+  grp('固有スキル');const sks=SK[G.op].filter(s=>skLv(s.id));if(!sks.length){const e=document.createElement('div');e.className='pzEmpty';e.textContent='まだ覚えていません（レベルアップで覚えられます）';list.appendChild(e);}
+  for(const s of sks){const l=skLv(s.id),lb=typeof lbStage==='function'?lbStage('sk',s.id):0;
+    const det=[{h:'今できること',text:s.desc},{h:'取得した効果（上の段から引き継ぎ）',list:s.lv.slice(0,l).map((x,i)=>[`Lv.${i+1} ${x}`,i===l-1])},{h:'現在の性能',params:pzParams(skP(s.id))}];const ls=pzLbSec('sk',s.id);if(ls)det.push(ls);
+    list.appendChild(pzCard({icon:pzIcon('sk',s.id),name:s.name,lv:l,col:'#ffe6ef',tags:lb?[[`突破${ROMAN[lb]}`,'lb']]:[],sum:s.lv[l-1],det}));}
+  // 共通アイテム
+  grp('共通アイテム',`${G.slots.length}/${DATA.SLOTS}`);if(!G.slots.length){const e=document.createElement('div');e.className='pzEmpty';e.textContent='まだ装備していません';list.appendChild(e);}
+  for(const id of G.slots){const it=ITI[id],l=itLv(id),lb=typeof lbStage==='function'?lbStage('it',id):0;
+    const det=[{h:'今できること',text:it.desc},{h:'取得した効果（上の段から引き継ぎ）',list:it.lv.slice(0,l).map((x,i)=>[`Lv.${i+1} ${x}`,i===l-1])},{h:'現在の性能',params:pzParams(itP(id))}];const ls=pzLbSec('it',id);if(ls)det.push(ls);
+    list.appendChild(pzCard({icon:pzIcon('it',id),name:it.name,lv:l,col:'#f1ebff',tags:lb?[[`突破${ROMAN[lb]}`,'lb']]:[],sum:it.lv[l-1],det}));}
+  list.scrollTop=0;
+}
+const _openPause9=openPause;
+openPause=function(){_openPause9();if(screen==='pause'){try{renderPause();}catch(e){console.warn(e);}}};
+
+</script>
 </body></html>
