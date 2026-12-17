@@ -5306,8 +5306,11 @@ if(HARD_TXT.budokan)HARD_TXT.budokan=HARD_TXT.budokan.replace('ちぇりっぱ�
 
 // ---------- 3. NHKホールのボス：櫻井優衣 ----------
 BOSSDEF.yuiB={name:'櫻井優衣',col:MB.yui.color,light:lightOf(MB.yui.color),ui:MB.yui.color};
-BSPR.yuiB=(()=>{const cp=im=>{const c=mk(im.width,im.height);c.getContext('2d').drawImage(im,0,0);return c;},S=SPR.yui;
-  return {idle_0:cp(S.idle_0),idle_1:cp(S.idle_1),windup:cp(S.cast),attack:cp(S.cast),hurt:cp(S.hurt),exit:cp(S.hurt)};})();
+// 画像は読み込み後に非同期で用意されるので、使うときに作る（読み込み前に触るとSafariで止まるため）
+let YUIB_SPR14=null;
+Object.defineProperty(BSPR,'yuiB',{configurable:true,enumerable:false,get(){if(YUIB_SPR14)return YUIB_SPR14;const S=SPR.yui;if(!S||!S.idle_0)return undefined;
+  const cp=im=>{const c=mk(im.width,im.height);c.getContext('2d').drawImage(im,0,0);return c;};
+  YUIB_SPR14={idle_0:cp(S.idle_0),idle_1:cp(S.idle_1),windup:cp(S.cast),attack:cp(S.cast),hurt:cp(S.hurt),exit:cp(S.hurt)};return YUIB_SPR14;}});
 VI.nhk.bossKind='yuiB';
 const YB14={sc:1.8,smileN:7,smileR:72,smileSpd:235,smileHit:13,spotW:46,spotR:88,spotFrom:300};
 FRUIT_AI.yuiB=function(e,dt,d,ux,uy){
