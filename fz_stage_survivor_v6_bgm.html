@@ -1735,7 +1735,7 @@ function updCres(dt){
   const bp=skP('biyou');
   for(const c of G.cres){c.t+=dt;
     if(!c.back){c.x+=c.vx*dt;c.y+=c.vy*dt;c.dist+=c.spd*dt;
-      if(c.dist>=c.max){if(c.special){c.done=true;continue;}c.back=true;c.hit.clear();if(c.main)turnPoint(c);}}
+      if(c.dist>=c.max){if(c.special){c.done=true;continue;}c.back=true;c.hit.clear();if(G.S.N.backR&&G.S.N.backR!==1)c.r*=G.S.N.backR;if(c.main)turnPoint(c);}}
     else{const dx=G.px-c.x,dy=G.py-10-c.y,d=Math.hypot(dx,dy)||1,s=c.spd*1.15;c.vx+=(dx/d*s-c.vx)*Math.min(1,dt*9);c.vy+=(dy/d*s-c.vy)*Math.min(1,dt*9);c.x+=c.vx*dt;c.y+=c.vy*dt;if(d<20){c.done=true;continue;}}
     c.a=Math.atan2(c.vy,c.vx);
     for(const e of G.enemies){if(e.dead||c.hit.has(e))continue;const rr=c.r+e.r;if((e.x-c.x)**2+(e.y-c.y)**2<rr*rr){c.hit.add(e);e.mark=6;if(c.special)damage(e,c.dmg,G.op,'special');else nh(e,c.dmg,c);}}
@@ -3081,9 +3081,9 @@ function renderGrowBody(){
     const val=document.createElement('div');val.className='val';val.innerHTML=fmtPair12(u,cur,next,max,l);
     const b=document.createElement('button');b.className='upB';b.textContent=max?'最大':`強化 ${cost}`;b.disabled=max||SAVE.coins<cost;b.onclick=()=>buyUpg(id,u.k);
     row.append(nm,val,b);body.appendChild(row);}
-  body.appendChild(sec('通常武器（Lv.1〜7・公演中に強化）'));
+  body.appendChild(sec(`通常武器（Lv.1〜${DATA.W_MAX}・公演中に強化）`));
   const wc=skCard('出撃直後から自動',wName(id),K.n[1]),wt=document.createElement('div');wt.className='wTable';
-  for(let l=2;l<=7;l++){const d=document.createElement('div');d.innerHTML=`<b>Lv.${l}</b>　`;d.appendChild(document.createTextNode(l===4?'挙動変化：'+K.n4:l===7?K.n7:DATA.WTXT[l]));wt.appendChild(d);}
+  for(let l=2;l<=DATA.W_MAX;l++){const d=document.createElement('div');d.innerHTML=`<b>Lv.${l}</b>　`;d.appendChild(document.createTextNode(l===4?'挙動変化：'+K.n4:l===7?K.n7:l>=8?w8Txt(id,l):DATA.WTXT[l]));wt.appendChild(d);}
   wc.appendChild(wt);body.appendChild(wc);
   body.appendChild(sec('固有スキル（3種・各Lv.'+DATA.SK_MAX+'まで・共通枠を使わない）'));
   for(const sk of SK[id]){const d=skCard(sk.rec?'おすすめ（Rank 2の開幕対象）':'固有スキル',sk.name,sk.desc);const ul=document.createElement('div');ul.className='lvList';
@@ -3203,9 +3203,9 @@ function showBanner(){const b=$('bannerTxt');b.innerHTML='';const bk=G.venue.bos
 function artIcon(k,px){const im=ART[k],c=mk(im.width,im.height);c.className='pix';c.getContext('2d').drawImage(im,0,0);const sc=Math.min(px/im.width,px/im.height);c.style.width=Math.round(im.width*sc)+'px';c.style.height=Math.round(im.height*sc)+'px';return c;}
 function renderBuildBar(){
   const bb=$('buildBar');bb.innerHTML='';const add=(cls,txt,art)=>{const d=document.createElement('span');d.className='bi '+cls;if(art)d.appendChild(artIcon(art,16));d.appendChild(document.createTextNode(txt));bb.appendChild(d);};
-  add('w',`武器Lv${G.wLv}${G.wLv>=7?'★':''}`);
-  for(const sk of SK[G.op]){const l=skLv(sk.id);if(l)add('',`${sk.name.slice(0,4)}${l}`);}
-  for(let i=0;i<DATA.SLOTS;i++){const k=G.slots[i];if(k)add('',String(itLv(k)),ITI[k].art);else add('e','空き');}
+  add('w',`武器${G.wLv}/${DATA.W_MAX}${G.wLv>=7?'★':''}`);
+  for(const sk of SK[G.op]){const l=skLv(sk.id);if(l)add('',`${sk.name.slice(0,4)}${l}/${DATA.SK_MAX}`);}
+  for(let i=0;i<DATA.SLOTS;i++){const k=G.slots[i];if(k)add('',`${itLv(k)}/${DATA.ITEM_MAX}`,ITI[k].art);else add('e','空き');}
 }
 /* ---------- レベルアップ ---------- */
 let lvChoices=[],picking=false;
@@ -3217,11 +3217,11 @@ function renderCards(){
   $('lvSub').textContent=`キャラ Lv ${G.lv-G.pendLv+1} ・ 1つ選ぼう`+(G.pendLv>1?`（あと${G.pendLv-1}回）`:'')+`　装備枠 ${G.slots.length}/${DATA.SLOTS}`;
   const box=$('lvCards');box.innerHTML='';
   lvChoices.forEach((o,i)=>{const b=document.createElement('button');b.className='card';let owner,title,desc,face=null,art=null,badge='',bcls='';const col=cardColor(o),m=MB[G.op];
-    if(o.kind==='w'){face=G.op;owner=`通常武器 ・ ${m.short}`;title=wName(G.op);const nl=o.lv+1,t=wTxt(nl);desc=`Lv.${o.lv}→${nl}：${nl===4?'挙動変化　':''}${t}`;badge=nl===7?'覚醒 Lv.7':`UP 武器Lv.${nl}`;bcls=nl===7?'bAw':'bW';}
-    else if(o.kind==='sk'){face=G.op;owner=`${m.short}の固有スキル`;title=o.s.name;desc=o.lv===0?`${o.s.desc}（Lv.1：${o.s.lv[0]}）`:`${o.s.lv[o.lv-1]} → ${o.s.lv[o.lv]}`;
-      if(o.lv===0){badge='NEW 新しく覚える';bcls='bNew';}else{badge=`UP 強くなる Lv.${o.lv}→${o.lv+1}`;bcls='bUp';}}
-    else if(o.kind==='it'){art=o.it.art;owner=`共通アイテム ・ ${o.it.cat}`;title=o.it.name;desc=o.lv===0?`${o.it.desc}（Lv.1：${o.it.lv[0]}）`:`${o.it.lv[o.lv-1]} → ${o.it.lv[o.lv]}`;
-      if(o.lv===0){badge=`NEW 装備（枠${G.slots.length+1}/${DATA.SLOTS}）`;bcls='bNew';}else{badge=`UP 強化 Lv.${o.lv}→${o.lv+1}`;bcls='bIt';}}
+    if(o.kind==='w'){face=G.op;owner=`通常武器 ・ ${m.short}`;title=wName(G.op);const nl=o.lv+1,t=wTxt(nl);desc=`Lv.${o.lv}→${nl}：${nl===4?'挙動変化　':''}${t}`;badge=nl===7?'覚醒 Lv.7':nl>7?`覚醒強化 Lv.${nl}/${DATA.W_MAX}`:`UP 武器Lv.${nl}`;bcls=nl>=7?'bAw':'bW';}
+    else if(o.kind==='sk'){face=G.op;owner=`${m.short}の固有スキル`;title=o.s.name;desc=o.lv===0?`${o.s.desc}（Lv.1：${o.s.lv[0]}）`:o.lv>=3?`Lv.${o.lv}の効果はそのまま＋${o.s.lv[o.lv]}`:`${o.s.lv[o.lv-1]} → ${o.s.lv[o.lv]}`;
+      if(o.lv===0){badge='NEW 新しく覚える';bcls='bNew';}else{badge=`UP 強くなる Lv.${o.lv}→${o.lv+1}/${DATA.SK_MAX}`;bcls='bUp';}}
+    else if(o.kind==='it'){art=o.it.art;owner=`共通アイテム ・ ${o.it.cat}`;title=o.it.name;desc=o.lv===0?`${o.it.desc}（Lv.1：${o.it.lv[0]}）`:o.lv>=3?`Lv.${o.lv}の効果はそのまま＋${o.it.lv[o.lv]}`:`${o.it.lv[o.lv-1]} → ${o.it.lv[o.lv]}`;
+      if(o.lv===0){badge=`NEW 装備（枠${G.slots.length+1}/${DATA.SLOTS}）`;bcls='bNew';}else{badge=`UP 強化 Lv.${o.lv}→${o.lv+1}/${DATA.ITEM_MAX}`;bcls='bIt';}}
     else if(o.kind==='heal'){owner='回復';title=`HP ${DATA.HEAL}回復`;desc='ドリンク休憩でひと息';}
     else{owner='必殺ゲージ';title=`必殺ゲージ +${Math.round(DATA.SPG*100)}％`;desc='客席の声援でゲージが進む';}
     b.style.setProperty('--c',col);b.style.setProperty('--cl',lightOf(col));b.style.setProperty('--ct',txtOn(col));
@@ -4715,7 +4715,7 @@ function pzCard(o){
   const b=document.createElement('button');b.className='pzC';b.style.setProperty('--cc',o.col||'#f1ebff');
   b.innerHTML='<div class="row"><div class="ic"></div><div class="tx"><div class="nm"></div><div class="sm"></div></div><div class="ar">▼</div></div><div class="dt"></div>';
   b.querySelector('.ic').appendChild(o.icon);const nm=b.querySelector('.nm');nm.textContent=o.name;
-  const lv=document.createElement('span');lv.className='lv';lv.textContent=`Lv.${o.lv}`;nm.appendChild(lv);
+  const lv=document.createElement('span');lv.className='lv';lv.textContent=o.max?`Lv.${o.lv}/${o.max}`:`Lv.${o.lv}`;nm.appendChild(lv);
   for(const[tx,cl]of o.tags||[]){const s=document.createElement('span');s.className='tg '+cl;s.textContent=tx;nm.appendChild(s);}
   b.querySelector('.sm').textContent=o.sum;const dt=b.querySelector('.dt');
   for(const sec of o.det){const h=document.createElement('h5');h.textContent=sec.h;dt.appendChild(h);
@@ -4735,21 +4735,21 @@ function renderPause(){
   // 通常武器
   grp('通常武器');const K=KIT[G.op],P=G.S.N,L=WL(),lv=G.wLv,lbw=typeof lbStage==='function'?lbStage('w',G.op):0;
   const now=[[K.n[1],true]];if(lv>=4)now.push([`Lv.4 挙動変化：${K.n4}`,true]);if(lv>=7)now.push([`Lv.7 ${K.n7}`,true]);
-  const lvl=[];for(let l=2;l<=lv;l++){if(l===4||l===7)continue;const tx=DATA.WTXT[l];if(tx)lvl.push([`Lv.${l} ${tx}`,l===lv]);}
+  const lvl=[];for(let l=2;l<=lv;l++){if(l===4||l===7)continue;const tx=l>=8?wTxt(l):DATA.WTXT[l];if(tx)lvl.push([`Lv.${l} ${tx}`,l===lv]);}
   const wp=[];const base=P.cd||P.beat;if(base)wp.push(`${P.beat?'1拍':'間隔'} ${(base*cdMul()).toFixed(2)}秒`);else if(P.spin)wp.push(`回転 ${(P.spin/cdMul()).toFixed(1)}`);wp.push(`威力 アピール力×${(P.dmg*L.d).toFixed(2)}`,`当たり幅 ×${L.s.toFixed(2)}`);
   const wDet=[{h:'今できること',list:now},...(lvl.length?[{h:'これまでの強化',list:lvl}]:[]),{h:'現在の性能',params:wp}];const lbS=pzLbSec('w',G.op);if(lbS)wDet.push(lbS);
-  list.appendChild(pzCard({icon:mkSpr(G.op,'face',2.1),name:wName(G.op),lv,col:lightOf(m.color),tags:[...(lv>=7?[['覚醒','aw']]:[]),...(lbw?[[`突破${ROMAN[lbw]}`,'lb']]:[])],
+  list.appendChild(pzCard({icon:mkSpr(G.op,'face',2.1),name:wName(G.op),lv,max:DATA.W_MAX,col:lightOf(m.color),tags:[...(lv>=7?[[lv>7?`覚醒+${lv-7}`:'覚醒','aw']]:[]),...(lbw?[[`突破${ROMAN[lbw]}`+(lbw>=DATA.LB_MAX?' 完了':''),'lb']]:[])],
     sum:lv>=7?K.n7.replace(/^覚醒：/,''):lv>=4?K.n4:K.n[1],det:wDet}));
   // 固有スキル
   grp('固有スキル');const sks=SK[G.op].filter(s=>skLv(s.id));if(!sks.length){const e=document.createElement('div');e.className='pzEmpty';e.textContent='まだ覚えていません（レベルアップで覚えられます）';list.appendChild(e);}
   for(const s of sks){const l=skLv(s.id),lb=typeof lbStage==='function'?lbStage('sk',s.id):0;
     const det=[{h:'今できること',text:s.desc},{h:'取得した効果（上の段から引き継ぎ）',list:s.lv.slice(0,l).map((x,i)=>[`Lv.${i+1} ${x}`,i===l-1])},{h:'現在の性能',params:pzParams(skP(s.id))}];const ls=pzLbSec('sk',s.id);if(ls)det.push(ls);
-    list.appendChild(pzCard({icon:pzIcon('sk',s.id),name:s.name,lv:l,col:'#ffe6ef',tags:lb?[[`突破${ROMAN[lb]}`,'lb']]:[],sum:s.lv[l-1],det}));}
+    list.appendChild(pzCard({icon:pzIcon('sk',s.id),name:s.name,lv:l,max:DATA.SK_MAX,col:'#ffe6ef',tags:lb?[[`突破${ROMAN[lb]}`+(lb>=DATA.LB_MAX?' 完了':''),'lb']]:[],sum:s.lv[l-1],det}));}
   // 共通アイテム
   grp('共通アイテム',`${G.slots.length}/${DATA.SLOTS}`);if(!G.slots.length){const e=document.createElement('div');e.className='pzEmpty';e.textContent='まだ装備していません';list.appendChild(e);}
   for(const id of G.slots){const it=ITI[id],l=itLv(id),lb=typeof lbStage==='function'?lbStage('it',id):0;
     const det=[{h:'今できること',text:it.desc},{h:'取得した効果（上の段から引き継ぎ）',list:it.lv.slice(0,l).map((x,i)=>[`Lv.${i+1} ${x}`,i===l-1])},{h:'現在の性能',params:pzParams(itP(id))}];const ls=pzLbSec('it',id);if(ls)det.push(ls);
-    list.appendChild(pzCard({icon:pzIcon('it',id),name:it.name,lv:l,col:'#f1ebff',tags:lb?[[`突破${ROMAN[lb]}`,'lb']]:[],sum:it.lv[l-1],det}));}
+    list.appendChild(pzCard({icon:pzIcon('it',id),name:it.name,lv:l,max:DATA.ITEM_MAX,col:'#f1ebff',tags:lb?[[`突破${ROMAN[lb]}`+(lb>=DATA.LB_MAX?' 完了':''),'lb']]:[],sum:it.lv[l-1],det}));}
   list.scrollTop=0;
 }
 const _openPause9=openPause;
@@ -5226,6 +5226,59 @@ addEventListener('resize',()=>{if(screen==='select')fitSelTitle12();});
 .rwBox12 .hold{text-align:right;font-size:11px;color:var(--ink2);font-weight:700}
 .stp12{display:block;font-size:10px;color:var(--ink2);font-weight:700;margin-top:1px}
 `;document.head.appendChild(st);})();
+
+</script>
+<script>
+/* =========================================================
+   公演中レベル上限：通常武器 Lv.10／固有スキル・共通アイテム Lv.5
+   ========================================================= */
+DATA.W_MAX=10;DATA.SK_MAX=5;DATA.ITEM_MAX=5;
+// 通常武器 Lv.8〜10：覚醒のまま、威力・間隔・当たり幅を少しずつ
+DATA.WLV[8]={d:2.0,c:.78,s:1.32};DATA.WLV[9]={d:2.1,c:.76,s:1.34};DATA.WLV[10]={d:2.25,c:.74,s:1.36};
+P_NORMAL.amane.backR=1;   // 戻りの三日月の太さ（倍率）
+// 武器ごとの強み（a は Lv.8 から、b は Lv.9 から段階的に伸びる）
+const W8={
+ amane:{t:'戻りの三日月が太くなり、敵の列を巻き込みやすく',a:{f:'backR',k:'mul',v:.2,l:'戻りの三日月の太さ'},b:{f:'moonR',k:'mul',v:.12,l:'満月の範囲'}},
+ karen:{t:'着地のクリームが大きく弾ける',a:{f:'creamR',k:'mul',v:.15,l:'クリームの範囲'},b:{f:'bMid',k:'add',v:1,l:'バウンド回数'}},
+ yui:{t:'チャームの当たりが大きくなり、数も増える',a:{f:'r',k:'mul',v:.12,l:'チャームの当たり幅'},b:{f:'nMid',k:'add',v:1,l:'1周のチャーム数'}},
+ suzuka:{t:'スタンプが遠くまで届き、強く吹き飛ばす',a:{f:'range',k:'mul',v:.1,l:'スタンプの届く距離'},b:{f:'kb',k:'mul',v:.15,l:'吹き飛ばす力'}},
+ ruka:{t:'反射点の残響が広がり、反射も増える',a:{f:'echoR',k:'mul',v:.18,l:'残響の範囲'},b:{f:'bMid',k:'add',v:1,l:'壁の反射回数'}},
+ mana:{t:'床ドンと幻影の範囲が広がる',a:{f:'slamR',k:'mul',v:.1,l:'床を叩く範囲'},b:{f:'ghostR',k:'mul',v:.15,l:'幻影の範囲'}},
+ noel:{t:'奥の反響が広く開き、遠くまで届く',a:{f:'sideMid',k:'mul',v:.12,l:'反響の幅'},b:{f:'dist',k:'mul',v:.1,l:'声の届く距離'}},
+};
+function w8Spec(op,st){const w=W8[op];if(!w||st<=0)return[];const o=[Object.assign({},w.a,{v:w.a.v*st})];if(st>=2)o.push(Object.assign({},w.b,{v:w.b.v*(st-1)}));return o;}
+function modVal13(m,v){return m.k==='add'?(v<1?`+${Math.round(v*100)}％`:`+${+v.toFixed(2)}`):m.k==='sub'?`-${Math.round(v*100)}％`:`+${Math.round(v*100)}％`;}
+function w8Txt(op,lv){const w=W8[op],st=lv-7;if(!w||st<1)return DATA.WTXT[lv]||'';const p=[];
+  p.push(`${w.a.l} ${st>1?modVal13(w.a,w.a.v*(st-1))+'→':''}${modVal13(w.a,w.a.v*st)}`);
+  if(st>=2)p.push(`${w.b.l} ${st>2?modVal13(w.b,w.b.v*(st-2))+'→':''}${modVal13(w.b,w.b.v*(st-1))}`);
+  return (st===1?w.t+'。':'')+'威力アップ・'+p.join('・');}
+const _wTxt13=wTxt;
+wTxt=function(lv){return lv>=8?w8Txt(G.op,lv):_wTxt13(lv);};
+// 武器パラメータの組み立て：Lv.1基準 → Lv.8〜10の強み → エンドレスの限界突破
+lbWeaponRefresh=function(){if(!G.S.N0)G.S.N0=Object.assign({},G.S.N);let n=G.S.N0;const st=Math.max(0,G.wLv-7);
+  if(st)n=lbApply(n,w8Spec(G.op,st),1);const s=lbStage('w',G.op);if(s)n=lbApply(n,LB_W[G.op]||[],s);for(const k in n)G.S.N[k]=n[k];};
+const _onWeaponUp13=onWeaponUp;
+onWeaponUp=function(){const r=_onWeaponUp13.apply(this,arguments);if(G.wLv>=8)lbWeaponRefresh();return r;};
+
+// 固有スキル・共通アイテム Lv.4・5：それぞれの強みを1つずつ伸ばす
+const UP45_FIX={};   // 個別に変えたいときはここで上書き
+function up45Mod(m){const cnt=LB_COUNT.includes(m.f);const v=(m.k==='add'&&cnt)?m.v:Math.max(.05,Math.round(m.v*1.5*20)/20);return Object.assign({},m,{v});}
+function up45Apply(p,m){const o=lbApply(p,[m],1);if(LB_COUNT.includes(m.f)&&m.k==='sub'&&o[m.f]===p[m.f])o[m.f]=Math.max(1,p[m.f]-1);return o;}
+function up45Txt(m){return `${m.l} ${modVal13(m,m.v)}`;}
+function extendLv45(def,spec){if(!def||!def.P||def.P.length!==3||!spec||!spec.length)return;const A=up45Mod(spec[0]),B=up45Mod(spec[1]||spec[0]);
+  def.P[3]=up45Apply(def.P[2],A);def.P[4]=up45Apply(def.P[3],B);def.up45=[A,B];if(def.lv&&def.lv.length===3)def.lv.push(up45Txt(A),up45Txt(B));}
+for(const k in SKI)extendLv45(SKI[k],UP45_FIX[k]||LB_SK[k]);
+for(const k in ITI)extendLv45(ITI[k],UP45_FIX[k]||LB_IT[k]);
+
+// 限界突破の完了表示
+function lbDone13(t,id){return lbStage(t,id)>=DATA.LB_MAX;}
+
+// 通常公演：覚醒（Lv.7）までは、キャラLv.12まで2レベルごとに必ず武器カードを出す（従来は2・4・6）
+const _buildChoices13=buildChoices;
+buildChoices=function(){const out=_buildChoices13.apply(this,arguments);if(typeof isEndless==='function'&&isEndless())return out;
+  const reach=G.lv-G.pendLv+1;if(G.wLv<7&&(reach===8||reach===10||reach===12)&&!out.some(o=>o.kind==='w')){
+    const i=out.findIndex(o=>o.kind!=='sk'||o.lv>0);out[i<0?0:i]={kind:'w',lv:G.wLv,w:DATA.PICK_W.w};G.stat.wForce=(G.stat.wForce||0)+1;}
+  return out;};
 
 </script>
 </body></html>
