@@ -1382,7 +1382,7 @@ function tourDirector(dt){
   const V=G.venue;
   if(V.ne.includes('wagon')&&G.time>28){G.wagT=(G.wagT??rand(6,16))-dt;if(G.wagT<=0){G.wagT=rand(36,56);if((G.count.wagon||0)<1)spawnWagon();}}
   if(!V.rush){if(G.boss){G.spawnT-=dt;if(G.spawnT<=0){G.spawnT=1.3;if(G.enemies.length<120){const k=pickType(),p=edgePos();spawn(k,p.x,p.y);}}return;}
-    if(G.time>=DATA.BOSS_TIME-3)return;}let cur=V.plan[0];for(const p of V.plan)if(G.time>=p.t)cur=p;
+    if(G.time>=(V.bossT||DATA.BOSS_TIME)-3)return;}let cur=V.plan[0];for(const p of V.plan)if(G.time>=p.t)cur=p;
   if(cur!==G.mode){G.mode=cur;G.modeT=0;G.ms={};const M=MODES[cur.m];if(M.start)M.start(cur,G.ms);}
   G.modeT+=dt;const M=MODES[cur.m];if(M.tick)M.tick(cur,G.ms,dt);
   const rate=Math.min(DATA.RATE_CAP,(.55+Math.min(G.time,240)*.022)*DATA.SOLO.spawn*V.spawn*(G.esc||1))*(V.rush&&liveBosses().length?.55:1);G.spawnT-=dt;
@@ -3262,10 +3262,10 @@ function showResult(){
   const tm=Math.floor(G.time),en=G.venue.rush==='endless',rows=en?[['生存時間',fmtT(G.time)],['ボス撃破',(G.endless?G.endless.kills:0)+' 体'],['自己ベスト',`${fmtT(rw.best.t)}・ボス${rw.best.b}体`+(rw.newBest?'（NEW!）':'')],['キャラLv','Lv '+G.lv],['回収したハート',Math.round(G.collected)+' 個'],['静めた機材',G.kills+' 体']]:[['クリア結果',c?'クリア':'未クリア'],['キャラLv','Lv '+G.lv],['通常武器','Lv '+G.wLv],['回収したハート',Math.round(G.collected)+' 個'],['静めた機材',G.kills+' 体'],['公演時間',`${Math.floor(tm/60)}:${String(tm%60).padStart(2,'0')}`]];
   const st=$('resStats');st.innerHTML='';for(const[k,v]of rows){const a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v;st.append(a,b);}
   const rr=$('resReward');rr.innerHTML='';
-  if(rw.unlocked){const ul=document.createElement('div');ul.className='unlockLine';ul.textContent=`NEW!「${rw.unlocked.name}」が開いた！`;rr.appendChild(ul);}else if(c&&G.venue.id==='dome'){const ul=document.createElement('div');ul.className='unlockLine';ul.textContent=rw.first?'ライブツアー完走！ エンドレス公演が開いた！':'ライブツアー完走！';rr.appendChild(ul);}
+  if(rw.unlocked){const ul=document.createElement('div');ul.className='unlockLine';ul.textContent=`NEW!「${rw.unlocked.name}」が開いた！`;rr.appendChild(ul);}else if(c&&G.venue.id==='kokuritsu'){const ul=document.createElement('div');ul.className='unlockLine';ul.textContent=rw.first?'ライブツアー全10会場 完走！':'ライブツアー完走！';rr.appendChild(ul);}
   if(en0&&rw.newBest){const ul=document.createElement('div');ul.className='unlockLine';ul.textContent=`${op.short}の自己ベスト更新！`;rr.appendChild(ul);}
   $('againBtn').textContent=en0?'もう一度エンドレス':'同じ会場でもう一度';
-  const nb=$('nextBtn'),nx=en0?null:G.venue.id==='dome'&&c?ENDLESS:rw.next;nb.style.display=nx&&venueUnlocked(nx.id)?'':'none';if(nx)nb.textContent=`次の会場へ：${nx.name}`;
+  const nb=$('nextBtn'),nx=en0?null:G.venue.id==='dome'&&c?VI.kokuritsu:rw.next;nb.style.display=nx&&venueUnlocked(nx.id)?'':'none';if(nx)nb.textContent=`次の会場へ：${nx.name}`;
   const l1=document.createElement('div');l1.className='big';l1.innerHTML=`公演報酬 <span class="coin">+${rw.coins}</span>　<small style="color:var(--ink2);font-size:11px">所持 ${rw.total.toLocaleString('ja-JP')}</small>`;rr.appendChild(l1);
   if(rw.bonus){const lb=document.createElement('div');lb.innerHTML=`<b style="color:#c98a00">拾った公演コイン</b>　+${rw.bonus}（報酬に加算済み）`;rr.appendChild(lb);}
   const ri=rankInfo(G.op),d2=document.createElement('div');d2.innerHTML=`<b style="color:${darkOf(op.color)}">${op.short}</b>　推し経験値 +${rw.exp}（推しランク${ri.rank}）`;
@@ -3312,7 +3312,7 @@ function init(){
   $('quitBtn').onclick=()=>{sfx('tap');retire();};
   $('againBtn').onclick=()=>{sfx('tap');SAVE.solo=G.op;saveSave();startLive();};
   $('toSelBtn').onclick=()=>{sfx('tap');openVenues();};
-  $('nextBtn').onclick=()=>{sfx('tap');const nx=G.venue.id==='dome'?ENDLESS:VENUES[G.venue.i+1];if(nx&&venueUnlocked(nx.id)){SAVE.venue=nx.id;saveSave();openSelect();}};
+  $('nextBtn').onclick=()=>{sfx('tap');const nx=VENUES[G.venue.i+1];if(nx&&venueUnlocked(nx.id)){SAVE.venue=nx.id;saveSave();openSelect();}};
   document.querySelectorAll('#venTabs button').forEach(b=>b.onclick=()=>{if(b.dataset.m==='endless'&&!venueUnlocked('endless')){sfx('warn');return;}sfx('tap');openVenues(b.dataset.m);});
   $('venBack').onclick=()=>{sfx('tap');openTab('home');};
   $('spBtn').addEventListener('click',()=>doSpecial());
@@ -4754,6 +4754,216 @@ function renderPause(){
 }
 const _openPause9=openPause;
 openPause=function(){_openPause9();if(screen==='pause'){try{renderPause();}catch(e){console.warn(e);}}};
+
+</script>
+<script>
+/* =========================================================
+   v10：ドーム最終ボス抽選・国立競技場・ふるーつちゃんの通常敵・
+        強化コスト改定・2種類のリセット
+   ========================================================= */
+const KINDS7=['berry','grape','peach','orange','melon','cherry','lemon'];
+BOSSDEF.seven={name:'ふるーつちゃん7人',col:'#ff7ab8',ui:'#ff3d55',light:'#ffd0dc'};
+
+/* =========================================================
+   1. 東京ドーム：6:00のフィナーレは異なる2種類をランダムに
+   ========================================================= */
+function pickFinale(){const a=KINDS7.slice();const i=(Math.random()*7)|0,k1=a.splice(i,1)[0],k2=a[(Math.random()*6)|0];return[k1,k2];}
+const _initRush10=initRush;
+initRush=function(){_initRush10();if(G.venue.rush==='dome'){const fin=pickFinale();G.rush.list=DOME_RUSH.map(o=>o.finale?Object.assign({},o,{ks:fin}):o);G.rush.finale=fin;G.stat.finale=fin.slice();}};
+const _drawBossCutin10=drawBossCutin;
+drawBossCutin=function(g,c){
+  const f=G&&G.rush&&G.rush.finale;if(!c.duo||!f||(f.includes('cherry')&&f.includes('peach')))return _drawBossCutin10(g,c);
+  const p=c.t/c.dur,y=HUD_Y+30,slide=p<.14?(1-p/.14):0,al=p>.82?(1-p)/.18:1,A=BOSSDEF[f[0]],B=BOSSDEF[f[1]],h=96;g.save();g.globalAlpha=al;
+  g.fillStyle='#3a1f5c';g.fillRect(0,y-6,VW,h+12);
+  g.fillStyle=A.col;g.beginPath();g.moveTo(-slide*VW,y);g.lineTo(VW*.62-slide*VW,y);g.lineTo(VW*.38-slide*VW,y+h);g.lineTo(-slide*VW,y+h);g.closePath();g.fill();
+  g.fillStyle=B.col;g.beginPath();g.moveTo(VW*.62+slide*VW,y);g.lineTo(VW+slide*VW,y);g.lineTo(VW+slide*VW,y+h);g.lineTo(VW*.38+slide*VW,y+h);g.closePath();g.fill();
+  for(let i=0;i<8;i++){g.fillStyle=i%2?'#ffffff':'#fff0a8';heartPath(g,((G.clock*160+i*70)%(VW+60))-30,y+12+(i%3)*30,5);g.fill();}
+  g.imageSmoothingEnabled=false;const a=BSPR[f[0]].windup,b=BSPR[f[1]].windup,sc=Math.min(1.85,VW*.235/48);g.drawImage(a,10-slide*VW,y+h-a.height*sc+6,a.width*sc,a.height*sc);g.drawImage(b,VW-10-b.width*sc+slide*VW,y+h-b.height*sc+6,b.width*sc,b.height*sc);
+  g.textAlign='center';g.font=`900 13px ${FONT}`;outText(g,'FINALE',VW/2,y+26,'#ffffff',4);g.font=`900 19px ${FONT}`;outText(g,`${A.name} ＆ ${B.name}`,VW/2,y+62,'#ffffff',6);g.restore();};
+
+/* =========================================================
+   2. 国立競技場（ツアー第10会場）
+   ========================================================= */
+const K7={at:240,hp:.45};
+VENUES.push({id:'kokuritsu',bossKind:'seven',ne:['kmirror','pillow','candy','wagon'],name:'国立競技場',motif:'ツアーの先の大舞台',
+  feat:'屋外の大きな競技場。4:00に7人のふるーつちゃんが全員そろって登場し、7体すべてを静めるとクリア。残り4体以上の間は大技を同時に使うのは2体まで、残り3体になると全員が一斉に大技を使ってくる。',
+  W:2100,H:1760,stageY:200,deco:'stadium',spawn:1.22,hp:1.32,bossT:K7.at,noDefault:true,
+  floor:{line:'#4f8a4a',a:'#7cbf6e',b:'#89c97b'},stage:{a:'#ffd6e8',b:'#ffe6f1',line:'#efb3cf'},
+  events:[[47,'curtain'],[116,'curtain'],[175,'curtain'],[K7.at-3,'warn'],[K7.at,'kboss'],[K7.at+30,'curtain'],[K7.at+70,'curtain']],
+  plan:[{t:0,m:'combo',a:{m:'both',iv:8},b:{m:'stage'}},{t:60,m:'combo',a:{m:'ring',iv:7.5,n:22},b:{m:'both',iv:13,first:5.5}},{t:120,m:'combo',a:{m:'cross',sw:8},b:{m:'sides',iv:10}},{t:180,m:'combo',a:{m:'ring',iv:6.5,n:26},b:{m:'both',iv:10,first:4}}],
+  boss:{n1:6,n2:8,w1:.5,w2:.62,tele:1.3,hp:1.3}});
+VENUES.forEach((v,i)=>{v.i=i;VI[v.id]=v;});
+if(typeof TUNE!=='undefined')TUNE.kokuritsu={early:{t:30,hp:.9,xp:1.1,sp:1.1}};
+if(typeof HARD!=='undefined'){HARD.kokuritsu={plan:[{t:0,m:'combo',a:{m:'both',iv:7},b:{m:'stage'}},{t:60,m:'combo',a:{m:'ring',iv:6.5,n:26},b:{m:'both',iv:10}},{t:120,m:'combo',a:{m:'cross',sw:7},b:{m:'sides',iv:8}},{t:180,m:'combo',a:{m:'ring',iv:5.6,n:28},b:{m:'cross',sw:8}}],wave:'ring'};HARD_TXT.kokuritsu='4:00までの波が厚く、7体のボス戦にも雑魚の包囲が重なる。';}
+if(typeof BGSTYLE!=='undefined'){BGSTYLE.kokuritsu='turf';BGSIGN.kokuritsu='NATIONAL STADIUM';}
+// 公演開始：既定の3:00ボスは使わない
+const _newGame10=newGame;
+newGame=function(id,vid){_newGame10(id,vid);const v=G.venue;if(v.noDefault){G.events=(v.events||[]).slice().sort((p,q)=>p[0]-q[0]);}G.k7=null;};
+const _doEvent10=doEvent;
+doEvent=function(k,n){if(k==='kboss')return spawnSeven();return _doEvent10(k,n);};
+const _showBanner10=showBanner;
+showBanner=function(){if(G&&G.venue.bossKind==='seven'){const b=$('bannerTxt');b.innerHTML='';$('banner').querySelector('p').textContent='4:00 ふるーつちゃん7人が集結する！';b.appendChild(pixText('WARNING','#fff6b0','#ff8a3d',Math.min(VW,480)*.7,6));$('banner').classList.add('on');setTimeout(()=>$('banner').classList.remove('on'),2800);return;}return _showBanner10();};
+function spawnSeven(){
+  const ks=KINDS7.slice().sort(()=>Math.random()-.5),R=400,a0=rand(0,TAU);G.k7={list:[],kinds:KINDS7.slice()};
+  ks.forEach((k,i)=>{const b=spawnFruit(k,{finale:true});const a=a0+i/7*TAU;b.x=clamp(G.px+Math.cos(a)*R,80,W-80);b.y=clamp(G.py+Math.sin(a)*R*.85,STAGE_Y+80,H-80);
+    b.hp=b.mhp=bossHp(k,{})*K7.hp;b.k7=true;b.t=-i*.45;b.orb=i%2?1:-1;G.k7.list.push(b);});
+  G.intro6={bk:'cherry',name:'ふるーつちゃん大集合',t:0,dur:1.9};G.cutin=null;$('bossBox').classList.remove('on');sfx('boss');G.bossPhase=true;G.stat.k7spawn=7;
+}
+const k7Live=()=>G.k7?G.k7.list.filter(b=>!b.dead):[];
+const ATK_ST=['tele','atk','pause'];
+const _canAttack10=canAttack;
+canAttack=function(e){if(!e.k7)return _canAttack10(e);const live=k7Live();
+  if(live.length<=3)return true;   // 残り3体以下：全員が同時に大技
+  const busy=live.filter(b=>b!==e&&ATK_ST.includes(b.st)).length;if(busy>=2)return false;
+  if(G.clock<(G.k7gate||0))return false;G.k7gate=G.clock+.7;return true;};
+const _bossDown10=bossDown;
+bossDown=function(e){
+  if(!e.k7)return _bossDown10(e);const others=k7Live().filter(b=>b!==e).length;G.stat.k7kill=(G.stat.k7kill||0)+1;
+  if(others>0){const v=G.venue,keep=v.rush;v.rush='k7';try{_bossDown10(e);}finally{v.rush=keep;}}
+  else _bossDown10(e);   // 最後の1体：通常どおりクリア
+};
+// ボス戦中：7体のアイコンと残り体数
+const _hud10=hud;
+hud=function(){_hud10();if(G&&G.k7)$('bossBox').classList.remove('on');};
+const _drawScreen10=drawScreen;
+drawScreen=function(g){_drawScreen10(g);if(!G||!G.k7||G.over||screen==='result')return;const L=G.k7.list,n=k7Live().length,sz=Math.min(40,(VW-110)/7),y=HUD_Y+6,x0=10;g.save();g.imageSmoothingEnabled=false;
+  g.fillStyle='rgba(42,22,48,.78)';g.fillRect(x0-4,y-4,sz*7+96,sz+20);
+  L.forEach((b,i)=>{const x=x0+i*sz,D=BOSSDEF[b.bk],alive=!b.dead;g.fillStyle=alive?D.col:'#3a3448';g.fillRect(x+1,y,sz-3,sz-3);g.globalAlpha=alive?1:.28;const im=BSPR[b.bk].idle_0;g.drawImage(im,x+2,y+1,sz-5,sz-5);g.globalAlpha=1;
+    if(alive){g.fillStyle='#2a1630';g.fillRect(x+1,y+sz,sz-3,6);g.fillStyle=D.ui||'#ff3d55';g.fillRect(x+2,y+sz+1,Math.max(0,(sz-5)*b.hp/b.mhp),4);}else{g.strokeStyle='#ffffff';g.lineWidth=2;g.beginPath();g.moveTo(x+5,y+5);g.lineTo(x+sz-8,y+sz-8);g.moveTo(x+sz-8,y+5);g.lineTo(x+5,y+sz-8);g.stroke();}});
+  g.font=`900 15px ${FONT}`;g.textAlign='left';outText(g,`残り ${n}体`,x0+sz*7+8,y+sz/2+6,n<=3?'#ff7a8a':'#ffffff',4);
+  if(n<=3&&n>0){g.font=`900 11px ${FONT}`;outText(g,'全員が大技！',x0+sz*7+8,y+sz+10,'#ffd23f',3);}
+  g.restore();};
+// 背景：屋外の競技場
+if(typeof buildBG6==='function'){const _bb10=buildBG6;buildBG6=function(v){const B=_bb10(v);if(v.id!=='kokuritsu')return B;
+  const M=BGM6.L,T=BGM6.T,g=B.c.getContext('2d'),r=rng6(777);g.save();g.setTransform(.5,0,0,.5,M*.5,T*.5);g.imageSmoothingEnabled=false;
+  const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x/2)*2,Math.round(y/2)*2,Math.max(2,Math.round(w/2)*2),Math.max(2,Math.round(h/2)*2));};
+  const sy=v.stageY,Wv=v.W,Hv=v.H,tw=84;
+  // 夕方の空と照明塔
+  for(let y=-T;y<sy-118;y+=8){const k=(y+T)/(sy-118+T);R(-M,y,Wv+M*2,8,mixHex('#4a3a8c','#ff9e7a',k));}
+  for(const x of[Wv*.06,Wv*.3,Wv*.7,Wv*.94]){R(x-4,-T+10,8,sy-120+T,'#3a3448');R(x-30,-T+4,60,26,'#3a1f5c');for(let i=0;i<4;i++)R(x-26+i*14,-T+8,10,18,'#fff6b0');}
+  // スタンド（外周）
+  for(const[x0,x1]of[[-M,-10],[Wv+10,Wv+M]])for(let y=sy-110;y<Hv+M;y+=14){R(x0,y,x1-x0,12,(y/14|0)%2?'#9aa3a8':'#b4bcc0');for(let x=x0+4;x<x1-4;x+=10)if(r()<.5)R(x,y+3,4,5,['#ff7ab8','#62c6ff','#ffd23f','#3a1f5c'][(r()*4)|0]);}
+  for(let y=Hv+10;y<Hv+M;y+=14){R(-M,y,Wv+M*2,12,(y/14|0)%2?'#9aa3a8':'#b4bcc0');for(let x=-M;x<Wv+M;x+=10)if(r()<.5)R(x,y+3,4,5,['#ff7ab8','#62c6ff','#ffd23f','#3a1f5c'][(r()*4)|0]);}
+  // トラック（フィールドの外周）
+  const y0=sy+20;R(0,y0,Wv,tw,'#c8664a');R(0,Hv-tw,Wv,tw,'#c8664a');R(0,y0,tw,Hv-y0,'#c8664a');R(Wv-tw,y0,tw,Hv-y0,'#c8664a');
+  for(let k=1;k<4;k++){const o=k*tw/4;R(o,y0+o,Wv-o*2,2,'#ffffff');R(o,Hv-o,Wv-o*2,2,'#ffffff');R(o,y0+o,2,Hv-y0-o*2,'#ffffff');R(Wv-o,y0+o,2,Hv-y0-o*2,'#ffffff');}
+  R(Wv/2-3,y0+tw,6,Hv-y0-tw*2,'rgba(255,255,255,.75)');for(let i=0;i<24;i++){const a=i/24*TAU;R(Wv/2+Math.cos(a)*180,(y0+Hv)/2+Math.sin(a)*180,8,8,'rgba(255,255,255,.75)');}
+  g.restore();return B;};}
+const _drawVenueDeco10=drawVenueDeco;
+drawVenueDeco=function(g,v,c){if(g!==ctx&&v.deco==='stadium'){const w=v.W,h=v.H,sy=v.stageY;g.save();g.fillStyle='#c8664a';g.fillRect(0,sy,w,h-sy);g.fillStyle='#7cbf6e';g.fillRect(110,sy+110,w-220,h-sy-220);g.strokeStyle='#ffffff';g.lineWidth=10;g.strokeRect(110,sy+110,w-220,h-sy-220);g.beginPath();g.arc(w/2,(sy+h)/2,200,0,TAU);g.stroke();
+  g.fillStyle='#fff6b0';for(const x of[80,w-80]){g.fillRect(x-40,10,80,40);}g.restore();return;}return _drawVenueDeco10(g,v,c);};
+// 東京ドームのクリアで国立が開く／国立クリアがツアーの最後
+const _finishRun10=finishRun;
+finishRun=function(){if(G.rewarded)return G.reward;const id=(G.venue.base||G.venue).id,r=_finishRun10();
+  if(id==='dome'&&G.cleared&&!G.hard&&r.first){r.unlocked=VI.kokuritsu;r.next=VI.kokuritsu;}if(id==='dome'&&G.cleared)r.next=VI.kokuritsu;return r;};
+
+/* =========================================================
+   3. ふるーつちゃんの小型・大型（通常の敵）
+   ========================================================= */
+ET.fcS={r:12,hp:9,spd:58,dmg:6,xp:2};ET.fcL={r:22,hp:52,spd:32,dmg:10,xp:6};
+DATA.BIG.push('fcL');DATA.SMALL.push('fcS');
+SPT.push(['fcS',35,.8,4],['fcL',95,.45,2]);
+if(typeof TUNE!=='undefined'){TUNE.creato.roster.fcS=70;TUNE.creato.roster.fcL=999;TUNE.liquid.roster.fcS=50;TUNE.liquid.roster.fcL=150;}
+const MINI={  // s:小型 L:大型（威力・HP・頻度・射程・回数）
+ berry:{s:{cd:4.2,rng:240,tele:.9,r:34,dmg:6},L:{cd:5,rng:340,tele:1.05,r:52,dmg:9,ring:120}},
+ grape:{s:{cd:4,rng:320,tele:.7,len:420,w:16,n:1,dmg:5},L:{cd:5,rng:420,tele:.9,len:600,w:20,n:3,dmg:7}},
+ peach:{s:{cd:5,rng:320,tele:.7,spd:68,r:14,life:3.5,dmg:5},L:{cd:6,rng:420,tele:.85,spd:80,r:22,life:6,dmg:8}},
+ orange:{s:{cd:4.5,rng:280,tele:.7,n:3,dmg:5},L:{cd:5.5,rng:380,tele:.85,n:5,dmg:7}},
+ melon:{s:{cd:4.5,rng:280,tele:1.1,r:38,dmg:6},L:{cd:5.5,rng:380,tele:1.2,r:40,dmg:9,plus:70}},
+ cherry:{s:{cd:4,rng:240,tele:.6,len:200,w:30,spd:420,dur:.35},L:{cd:5.5,rng:420,tele:.95,len:420,w:46,spd:560,dur:.6}},
+ lemon:{s:{cd:4.5,rng:300,lock:.6,tele:1.1,r:40,dmg:6,n:1},L:{cd:5.5,rng:400,lock:.6,tele:1.1,r:52,dmg:9,n:2}},
+};
+const _spawn10=spawn;
+spawn=function(type,x,y){const e=_spawn10(type,x,y);if(type==='fcS'||type==='fcL'){e.bk=KINDS7[(Math.random()*7)|0];e.mst='move';e.mt=rand(1.5,3.5);e.big=type==='fcL';}return e;};
+function miniStart(e){const P=MINI[e.bk][e.big?'L':'s'],a=Math.atan2(G.py-e.y,G.px-e.x);e.ma={a,P};
+  switch(e.bk){
+  case'berry':e.ma.tx=G.px;e.ma.ty=G.py;hz({k:'circ',x:G.px,y:G.py,r:P.r,tele:P.tele,owner:e,style:'foot',dmg:P.dmg,mini:true});break;
+  case'grape':{const pp={x:-Math.sin(a),y:Math.cos(a)};e.ma.pts=[...Array(P.n)].map((_,i)=>({x:e.x+pp.x*(i-(P.n-1)/2)*30,y:e.y+pp.y*(i-(P.n-1)/2)*30}));for(const p of e.ma.pts)laneHz(p.x,p.y,a,P.len,P.w,P.tele,{owner:e,arrow:true,mini:true});break;}
+  case'orange':for(let i=0;i<P.n;i++){const aa=a+(i-(P.n-1)/2)*.32;laneHz(e.x,e.y,aa,200,12,P.tele,{owner:e,mini:true});}break;
+  case'melon':{const pts=[[0,0]];if(P.plus)pts.push([P.plus,0],[-P.plus,0],[0,P.plus],[0,-P.plus]);for(const[dx,dy]of pts)hz({k:'circ',x:clamp(G.px+dx,20,W-20),y:clamp(G.py+dy,20,H-20),r:P.r,tele:P.tele,owner:e,dmg:P.dmg,mini:true});break;}
+  case'cherry':laneHz(e.x,e.y,a,P.len,P.w,P.tele,{owner:e,arrow:true,mini:true});break;
+  case'lemon':for(let i=0;i<P.n;i++)hz({k:'lemon',x:G.px,y:G.py,r:P.r,lockAt:P.lock+i*.7,tele:P.tele+i*.7,owner:e,dmg:P.dmg,num:i+1,mini:true});break;
+  }
+}
+function miniFire(e){const M=e.ma,P=M.P,a=M.a;
+  switch(e.bk){
+  case'berry':e.hop={x0:e.x,y0:e.y,x1:M.tx,y1:M.ty,t:0,d:.32};break;
+  case'grape':for(const p of M.pts)ebul({kind:'grape',x:p.x,y:p.y,vx:Math.cos(a)*380,vy:Math.sin(a)*380,r:e.big?10:8,dmg:P.dmg,life:2.5,owner:e});sfx('throw');break;
+  case'peach':ebul({kind:'bheart',owner:e,x:e.x,y:e.y-10,vx:0,vy:0,a,spd:P.spd,r:P.r,dmg:P.dmg,life:P.life});break;
+  case'orange':for(let i=0;i<P.n;i++){const aa=a+(i-(P.n-1)/2)*.32;ebul({kind:'wedge',owner:e,x:e.x,y:e.y,vx:Math.cos(aa)*300,vy:Math.sin(aa)*300,a:aa,r:e.big?9:7,dmg:P.dmg,life:3,out:e.big?.6:.45,hold:.2});}break;
+  case'cherry':e.dash={vx:Math.cos(a)*P.spd,vy:Math.sin(a)*P.spd,t:P.dur};sfx('dash');break;
+  }
+}
+const _updEnemies10=updEnemies;
+updEnemies=function(dt){
+  const hold=[];
+  for(const e of G.enemies){if(e.dead||(e.type!=='fcS'&&e.type!=='fcL'))continue;
+    if(e.mst==='move'){e.mt-=dt;const d=Math.hypot(G.px-e.x,G.py-e.y),P=MINI[e.bk][e.big?'L':'s'];if(e.mt<=0&&d<P.rng&&!G.over){e.mst='tele';e.mt=e.bk==='lemon'||e.bk==='melon'?.5:P.tele;miniStart(e);}}
+    else if(e.mst==='tele'){e.mt-=dt;hold.push([e,e.spd]);e.spd=0;if(e.mt<=0){e.mst='atk';e.mt=.4;miniFire(e);}}
+    else if(e.mst==='atk'){e.mt-=dt;hold.push([e,e.spd]);e.spd=0;if(e.dash&&e.dash.t>0){e.kbx=e.dash.vx;e.kby=e.dash.vy;e.dash.t-=dt;e.mt=Math.max(e.mt,.05);if(e.dash.t<=0)e.dash=null;}
+      if(e.mt<=0&&!e.dash&&!e.hop){e.mst='move';const P=MINI[e.bk][e.big?'L':'s'];e.mt=P.cd*rand(.85,1.15);}}}
+  _updEnemies10(dt);
+  for(const[e,s]of hold)e.spd=s;
+  for(const e of G.enemies){if(!e.hop||e.dead)continue;const h=e.hop;h.t+=dt;const q=Math.min(1,h.t/h.d);e.x=h.x0+(h.x1-h.x0)*q;e.y=h.y0+(h.y1-h.y0)*q;e.z=Math.sin(q*Math.PI)*(e.big?60:36);
+    if(q>=1){e.hop=null;e.z=0;G.shake=Math.max(G.shake,e.big?4:2);sfx('slam');const P=e.ma.P;if(P.ring)hz({k:'ring',x:e.x,y:e.y,r:16,max:P.ring,spd:260,w:14,dmg:7,mini:true});}}
+};
+// 小型・大型がやられたら、その予告は取り消す（ボスの判定には入らない）
+const _onEnemyDown10=onEnemyDown;
+onEnemyDown=function(e){if(e.type==='fcS'||e.type==='fcL'){for(const h of G.bh)if(h.owner===e&&!h.fired)h.dead=true;G.stat.fcKill=(G.stat.fcKill||0)+1;}return _onEnemyDown10(e);};
+const WH10={};function whiteImg(k,im){return WH10[k]||(WH10[k]=whiteOf(im));}
+function drawMini(g,e){const S=BSPR[e.bk];if(!S)return;const fr=e.mst==='tele'?'windup':e.mst==='atk'?'attack':(Math.floor(G.clock*3+e.ph)%2?'idle_1':'idle_0'),im=S[fr]||S.idle_0;
+  const h=e.big?54:30,w=im.width/im.height*h,z=e.z||0,flip=G.px<e.x;g.save();g.translate(Math.round(e.x),Math.round(e.y+e.r*.5-z));if(flip)g.scale(-1,1);
+  g.drawImage(e.flash>0?whiteImg(e.bk+fr,im):im,Math.round(-w/2),Math.round(-h),Math.round(w),Math.round(h));g.restore();
+  if(e.big){g.strokeStyle=rgba(BOSSDEF[e.bk].ui||'#ff3d55',.8);g.lineWidth=2.5;g.beginPath();g.ellipse(e.x,e.y+e.r*.5,e.r+4,(e.r+4)*.38,0,0,TAU);g.stroke();}
+  if(e.mst==='tele'){const on=Math.floor(G.clock*10)%2;g.fillStyle='#3a1f5c';g.fillRect(Math.round(e.x)-5,Math.round(e.y-h-14-z),10,14);g.fillStyle=on?'#ffd23f':(BOSSDEF[e.bk].ui||'#ff3d55');g.fillRect(Math.round(e.x)-3,Math.round(e.y-h-12-z),6,7);g.fillRect(Math.round(e.x)-3,Math.round(e.y-h-3-z),6,3);}}
+DRAW2.fcS=drawMini;DRAW2.fcL=drawMini;
+
+/* =========================================================
+   4〜6. 強化コスト・メンバー別リセット・全データリセット
+   ========================================================= */
+DATA.UPG_COST=[100,220,420,720,1100];   // 購入先 Lv.1〜5 の価格（合計2,560）
+(function(){const st=document.createElement('style');st.textContent=`
+#confirm10{position:absolute;inset:0;z-index:120;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(58,31,92,.55)}
+#confirm10.on{display:flex}
+#confirm10 .cp{width:100%;max-width:360px;background:#fff;border:5px solid #3a1f5c;border-radius:22px;box-shadow:0 0 0 4px #c9b8ff,0 8px 0 4px #3a1f5c;padding:18px 16px 16px;display:flex;flex-direction:column;gap:12px}
+#confirm10 h4{margin:0;font-size:17px;font-weight:900;color:#3a1f5c}
+#confirm10 p{margin:0;font-size:14px;font-weight:700;line-height:1.6;color:#3a1f5c}
+#confirm10 .cb{display:flex;gap:10px}
+#confirm10 .cb .btn{height:52px;font-size:16px;letter-spacing:.05em}
+#confirm10 .cb .danger{--mc:#ff3d55;--mct:#fff}
+.resetBtn10{margin:6px 0 2px;width:100%;height:46px;border-radius:14px;border:3px solid #3a1f5c;background:#fff;color:#d61f3c;font-weight:900;font-size:15px;box-shadow:0 4px 0 #3a1f5c}
+.resetBtn10.all{background:#ffe3e8}
+.resetNote10{font-size:11.5px;font-weight:700;color:#7b6a98;margin:2px 2px 8px;line-height:1.45}`;document.head.appendChild(st);
+  const d=document.createElement('div');d.id='confirm10';d.innerHTML='<div class="cp"><h4 id="cfT"></h4><p id="cfM"></p><div class="cb"><button class="btn sub" id="cfNo">キャンセル</button><button class="btn danger" id="cfYes">リセットする</button></div></div>';$('app').appendChild(d);})();
+function confirm10(title,msg,onYes){$('cfT').textContent=title;$('cfM').textContent=msg;const box=$('confirm10');box.classList.add('on');
+  $('cfNo').onclick=()=>{sfx('tap');box.classList.remove('on');};$('cfYes').onclick=()=>{box.classList.remove('on');onYes();};}
+// 育成：メンバー別のステータス強化リセット
+const _renderGrowBody10=renderGrowBody;
+renderGrowBody=function(){_renderGrowBody10();const id=growId,rows=[...$('growBody').querySelectorAll('.stRow')];const last=rows[rows.length-1];if(!last)return;
+  const any=Object.values(SAVE.members[id].up||{}).some(v=>v>0);const b=document.createElement('button');b.className='resetBtn10';b.textContent='ステータス強化をリセット';b.disabled=!any;if(!any)b.style.opacity='.45';
+  const n=document.createElement('div');n.className='resetNote10';n.textContent='このメンバーの強化6項目をLv.0に戻します（コインは戻りません）。推しランクや他のメンバー、クリア記録はそのまま。';
+  b.onclick=()=>{sfx('tap');const nm=MB[id].name;confirm10('ステータス強化のリセット',`${nm}のステータス強化をすべてLv.0に戻します。消費したコインの返還はありません。本当にリセットしてもよろしいですか？`,()=>{SAVE.members[id].up={};saveSave();sfx('warn');const sc=$('growBody').scrollTop;renderGrow();$('growBody').scrollTop=sc;});};
+  last.after(b,n);};
+// 設定：全データリセット
+const _renderSettings10=renderSettings;
+renderSettings=function(){_renderSettings10();const box=$('setList');const n=document.createElement('div');n.className='resetNote10';n.style.marginTop='18px';n.textContent='ゲームのセーブデータをすべて消して、はじめから遊びます。';
+  const b=document.createElement('button');b.className='resetBtn10 all';b.textContent='全データをリセット';
+  b.onclick=()=>{sfx('tap');confirm10('全データのリセット','全メンバーの育成、所持コイン、ステージのクリア記録、エンドレスの記録、設定など、ゲームのセーブデータをすべて削除します。本当にリセットしてもよろしいですか？',resetAll10);};box.append(n,b);};
+function resetAll10(){
+  try{const ks=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&(k===SAVE_KEY||k.startsWith('fzss')))ks.push(k);}ks.forEach(k=>localStorage.removeItem(k));}catch(e){}
+  SAVE=loadSave();if(typeof fixSave8==='function')fixSave8();try{localStorage.removeItem(SAVE_KEY);}catch(e){}
+  soloId=SAVE.solo;infoId=soloId;formation[0]=soloId;growId=soloId;try{DEV=false;}catch(e){}if(typeof LIVE_DIFF!=='undefined')LIVE_DIFF='normal';G=null;
+  applySettings();openTab('home');if(typeof showTitle==='function')showTitle();
+}
+// 小型・大型がやられたときのポン（機材用の絵がないので、ふるーつちゃんの絵で）
+const _drawAttack10=drawAttack;
+drawAttack=function(g,V){for(const f of G.fx)if(f.k==='pop'&&f.e&&(f.e.type==='fcS'||f.e.type==='fcL'))f.k='popFc';_drawAttack10(g,V);
+  for(const f of G.fx){if(f.k!=='popFc'||!inV(V,f.x,f.y,50))continue;const p=f.t/f.dur,e=f.e,S=BSPR[e.bk];if(!S)continue;const im=S.hurt||S.idle_0,h=(e.big?54:30)*(1-p*.5),w=im.width/im.height*h;
+    g.globalAlpha=1-p;g.drawImage(p<.3?whiteImg(e.bk+'hurt',im):im,f.x-w/2,f.y-h*.8-p*10,w,h);g.globalAlpha=1;}};
+// リザルトの一言：実際に静めたボスの名前に
+const _showResult10=showResult;
+showResult=function(){_showResult10.apply(this,arguments);try{if(!G.cleared||G.venue.rush==='endless')return;const bk=G.venue.bossKind,nm=G.venue.rush==='dome'?`${BOSSDEF[G.rush.finale[0]].name}と${BOSSDEF[G.rush.finale[1]].name}`:bk==='ball'||!bk?'巨大ミラーボール':BOSSDEF[bk].name;
+  $('resSub').textContent=`${G.venue.name}${G.hard?'（ハード）':G.venue.extra?'（追加公演）':''}　公演成功！ ${nm}を静めた`;}catch(e){}};
 
 </script>
 </body></html>
