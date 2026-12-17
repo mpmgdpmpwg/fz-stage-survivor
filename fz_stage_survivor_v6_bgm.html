@@ -703,12 +703,12 @@ const DATA={
   SMALL:['penlight','puff','balloon','cable'],
   TURN:{dot:-.45,window:.22},       // 折り返し（ツインテール）
   UPG:[
-    {k:'hp', name:'最大HP',     stat:'maxHp',   add:10, max:5},
-    {k:'ap', name:'アピール力', stat:'apDmg',   add:.4, max:5},
-    {k:'cd', name:'通常攻撃の間隔',stat:'apCd', mul:.95,max:5},
-    {k:'spd',name:'移動速度',   stat:'speed',   add:5,  max:5},
-    {k:'mag',name:'回収範囲',   stat:'magnet',  add:5,  max:5},
-    {k:'sp', name:'必殺ゲージ', stat:'spCharge',add:.06,max:5},
+    {k:'hp', name:'最大HP',     stat:'maxHp',   add:10, max:10},
+    {k:'ap', name:'アピール力', stat:'apDmg',   add:.4, max:10},
+    {k:'cd', name:'通常攻撃の間隔',stat:'apCd', mul:.95,max:10},
+    {k:'spd',name:'移動速度',   stat:'speed',   add:5,  max:10},
+    {k:'mag',name:'回収範囲',   stat:'magnet',  add:5,  max:10},
+    {k:'sp', name:'必殺ゲージ', stat:'spCharge',add:.06,max:10},
   ],
   UPG_COST:[60,100,150,220,300],
   REWARD:{base:20,perSec:.4,perKill:.06,perHeart:.04,perLv:3,clear:120},
@@ -2184,7 +2184,7 @@ function saveSave(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(SAVE));}cat
 let SAVE=loadSave();
 function memberStats(id){
   const b=Object.assign({},DATA.BASE),mb=DATA.MEMBER_BASE[id];for(const k in mb)if(k in b)b[k]=mb[k];
-  const up=SAVE.members[id].up;for(const u of DATA.UPG){const l=up[u.k]||0;if(u.mul)b[u.stat]*=Math.pow(u.mul,l);else b[u.stat]+=u.add*l;}
+  const up=SAVE.members[id].up;for(const u of DATA.UPG){const l=up[u.k]||0;b[u.stat]=upgApply12(u,b[u.stat],l);}
   return b;
 }
 function rankInfo(id){const exp=SAVE.members[id].exp,T=DATA.RANK_EXP;let r=1;for(let i=1;i<T.length;i++)if(exp>=T[i])r=i+1;return{rank:r,exp,next:r<T.length?T[r]:null,prev:T[r-1]};}
@@ -2401,14 +2401,14 @@ function simulate(rdt){
 function finishRun(){
   if(G.rewarded)return G.reward;G.rewarded=true;
   const R=DATA.REWARD,E=DATA.EXP,t=G.time,c=G.cleared,id=G.op;
-  const base=Math.round(R.base+t*R.perSec+G.kills*R.perKill+G.collected*R.perHeart+G.lv*R.perLv+(c?R.clear:0)),bonus=Math.round(G.bonusCoins),coins=base+bonus;
+  const base=Math.round(R.base+t*R.perSec+G.kills*R.perKill+G.collected*R.perHeart+G.lv*R.perLv),bonus=Math.round(G.bonusCoins),clr=clearBonus12(),coins=base+bonus+clr;
   const exp=Math.round((E.base+t*E.perSec+G.kills*E.perKill)*(c?E.clear:1)),before=rankInfo(id).rank;
   const v=G.venue,first=c&&!SAVE.tour.cleared[v.id],nx=v.rush?null:(VENUES[v.i+1]||null);
   if(c){const rec=SAVE.tour.cleared[v.id]||{n:0};rec.n=(rec.n||0)+1;rec.by=rec.by||id;rec.best=Math.max(rec.best||0,G.lv);SAVE.tour.cleared[v.id]=rec;}
   SAVE.coins+=coins;SAVE.members[id].exp+=exp;SAVE.runs++;SAVE.solo=id;SAVE.venue=v.id;saveSave();
   const r=rankInfo(id).rank;
   let best=null,newBest=false;if(v.rush==='endless'){const rec=SAVE.endless[id];newBest=!rec||G.time>rec.t;if(newBest)SAVE.endless[id]={t:Math.floor(G.time),b:G.endless.kills,lv:G.lv};best=SAVE.endless[id];saveSave();}
-  G.reward={coins,base,bonus,exp,up:r>before?{from:before,to:r}:null,total:SAVE.coins,venue:v,first,next:v.rush?null:nx,unlocked:first&&nx&&!v.rush?nx:null,best,newBest};return G.reward;
+  G.reward={coins,base,bonus,clr,earned:base+bonus,hard:!!G.hard,exp,up:r>before?{from:before,to:r}:null,total:SAVE.coins,venue:v,first,next:v.rush?null:nx,unlocked:first&&nx&&!v.rush?nx:null,best,newBest};return G.reward;
 }
 /* ================= 描画 ================= */
 let PAT=null;
@@ -3075,10 +3075,10 @@ function renderGrowBody(){
   tx.querySelector('.dName').textContent=m.name;tx.querySelector('.dType').textContent=DATA.MEMBER_BASE[id].type;top.appendChild(tx);body.appendChild(top);
   body.appendChild(sec('開幕効果（操作メンバーのとき）'));const op=document.createElement('div');op.className='openRow';openingChips(op,id,true);body.appendChild(op);
   body.appendChild(sec('ステータス強化'));
-  for(const u of DATA.UPG){const l=up[u.k]||0,cur=st[u.stat],next=u.mul?cur*u.mul:cur+u.add,max=l>=u.max,cost=DATA.UPG_COST[l];
+  for(const u of DATA.UPG){const l=up[u.k]||0,cur=st[u.stat],next=upgNext12(u,cur,l),max=l>=u.max,cost=DATA.UPG_COST[l];
     const row=document.createElement('div');row.className='stRow card0';
-    const nm=document.createElement('div');nm.className='nm';nm.textContent=u.name;const sm=document.createElement('small');sm.textContent=`Lv ${l} / ${u.max}`+(u.k==='sp'?'（満タンまで）':'');nm.appendChild(sm);
-    const val=document.createElement('div');val.className='val';val.innerHTML=max?fmtStat(u.stat,cur):`${fmtStat(u.stat,cur)} → <em>${fmtStat(u.stat,next)}</em>`;
+    const nm=document.createElement('div');nm.className='nm';nm.textContent=u.name;const sm=document.createElement('small');sm.textContent=`Lv.${l} / ${u.max}`+(l>=u.max?'（最大レベル）':'')+(u.k==='sp'?'（満タンまで）':'');nm.appendChild(sm);
+    const val=document.createElement('div');val.className='val';val.innerHTML=fmtPair12(u,cur,next,max,l);
     const b=document.createElement('button');b.className='upB';b.textContent=max?'最大':`強化 ${cost}`;b.disabled=max||SAVE.coins<cost;b.onclick=()=>buyUpg(id,u.k);
     row.append(nm,val,b);body.appendChild(row);}
   body.appendChild(sec('通常武器（Lv.1〜7・公演中に強化）'));
@@ -3266,8 +3266,8 @@ function showResult(){
   if(en0&&rw.newBest){const ul=document.createElement('div');ul.className='unlockLine';ul.textContent=`${op.short}の自己ベスト更新！`;rr.appendChild(ul);}
   $('againBtn').textContent=en0?'もう一度エンドレス':'同じ会場でもう一度';
   const nb=$('nextBtn'),nx=en0?null:G.venue.id==='dome'&&c?VI.kokuritsu:rw.next;nb.style.display=nx&&venueUnlocked(nx.id)?'':'none';if(nx)nb.textContent=`次の会場へ：${nx.name}`;
-  const l1=document.createElement('div');l1.className='big';l1.innerHTML=`公演報酬 <span class="coin">+${rw.coins}</span>　<small style="color:var(--ink2);font-size:11px">所持 ${rw.total.toLocaleString('ja-JP')}</small>`;rr.appendChild(l1);
-  if(rw.bonus){const lb=document.createElement('div');lb.innerHTML=`<b style="color:#c98a00">拾った公演コイン</b>　+${rw.bonus}（報酬に加算済み）`;rr.appendChild(lb);}
+  const l1=document.createElement('div');l1.className='big';l1.textContent='公演報酬';rr.appendChild(l1);rr.appendChild(rewardBox12(rw,c));
+  
   const ri=rankInfo(G.op),d2=document.createElement('div');d2.innerHTML=`<b style="color:${darkOf(op.color)}">${op.short}</b>　推し経験値 +${rw.exp}（推しランク${ri.rank}）`;
   if(rw.up){const opn=DATA.OPENING.filter(o=>o.rank>rw.up.from&&o.rank<=rw.up.to).map(o=>openingName(o,G.op));const u=document.createElement('span');u.className='up';u.textContent=`　ランクUP！${opn.length?'「'+opn.join('」「')+'」解放':''}`;d2.appendChild(u);}
   rr.appendChild(d2);
@@ -4921,7 +4921,7 @@ DRAW2.fcS=drawMini;DRAW2.fcL=drawMini;
 /* =========================================================
    4〜6. 強化コスト・メンバー別リセット・全データリセット
    ========================================================= */
-DATA.UPG_COST=[100,220,420,720,1100];   // 購入先 Lv.1〜5 の価格（合計2,560）
+
 (function(){const st=document.createElement('style');st.textContent=`
 #confirm10{position:absolute;inset:0;z-index:120;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(58,31,92,.55)}
 #confirm10.on{display:flex}
@@ -5165,6 +5165,67 @@ function drawGag11(g,c){const t=c.t,W=GAG11.W,H=GAG11.H,al=t>c.dur-.18?(c.dur-t)
   g.strokeStyle='#ffffff';g.lineWidth=2;cr(X1,Y1,1,1);cr(X2,Y1,-1,1);cr(X1,Y2,1,-1);cr(X2,Y2,-1,-1);
   if(((t*6)|0)%2===0){g.fillStyle='#ff3d55';g.fillRect(X1+5,Y1+5,4,4);}
   g.restore();}
+
+</script>
+<script>
+/* =========================================================
+   クリア報酬の改定／恒久ステータス強化 Lv.10／出撃前ヘッダー
+   ========================================================= */
+// ---- 1. 会場・難易度別のクリアボーナス（ハードは1.4倍を反映済み） ----
+const CLEAR_BONUS12={creato:200,liquid:200,cube:200,pit:300,hatch:300,taiikukan:300,budokan:450,ssa:450,dome:700,kokuritsu:800};
+const CLEAR_BONUS_HARD12={creato:280,liquid:280,cube:280,pit:420,hatch:420,taiikukan:420,budokan:630,ssa:630,dome:980,kokuritsu:1120};
+function clearBonus12(){if(!G||!G.cleared)return 0;const v=G.venue;if(v.rush==='endless')return 0;const id=(v.base||v).id;
+  if(v.extra)return DATA.REWARD.clear;                       // 追加公演は従来どおり
+  const t=G.hard?CLEAR_BONUS_HARD12:CLEAR_BONUS12;return t[id]!=null?t[id]:DATA.REWARD.clear;}
+function rewardBox12(rw,c){const f=n=>Math.round(n).toLocaleString('ja-JP'),d=document.createElement('div');d.className='rwBox12';
+  d.innerHTML=`<div class="r"><span>公演中に獲得</span><b>+${f(rw.earned)}</b></div>`+
+    (rw.bonus?`<div class="nt">拾った公演コイン +${f(rw.bonus)} を含む</div>`:'')+
+    `<div class="r"><span>クリアボーナス${rw.hard?'<em>ハード</em>':''}</span><b>${c?'+'+f(rw.clr):'<i>—（クリアで獲得）</i>'}</b></div>`+
+    `<div class="r tot"><span>合計</span><b class="coin">+${f(rw.coins)}</b></div><div class="hold">所持 ${f(rw.total)}</div>`;return d;}
+
+// ---- 2. 恒久ステータス強化 Lv.10 ----
+DATA.UPG_COST=[100,220,420,720,1100,1200,1350,1500,1650,1800];   // 購入先 Lv.1〜10（Lv.0→10 合計10,060）
+const UPG_FULL12=5;                                               // Lv.6〜10 は伸び幅が半分
+function upgFac12(u,lvTo){const h=lvTo>UPG_FULL12;return u.mul?(h?1-(1-u.mul)/2:u.mul):(h?u.add/2:u.add);}
+function upgApply12(u,v,l){const a=Math.min(l,UPG_FULL12),b=Math.max(0,l-UPG_FULL12);
+  return u.mul?v*Math.pow(u.mul,a)*Math.pow(1-(1-u.mul)/2,b):v+u.add*a+u.add/2*b;}
+function upgNext12(u,cur,l){const f=upgFac12(u,l+1);return u.mul?cur*f:cur+f;}
+function upgStepTxt12(u,l){const f=upgFac12(u,l+1);if(u.mul)return `−${+((1-f)*100).toFixed(1)}%`;if(u.stat==='spCharge')return `充填 +${+(f*100).toFixed(1)}%`;return `+${+f.toFixed(2)}`;}
+const _fmtStat12=fmtStat;
+fmtStat=function(k,v){if(k==='speed'||k==='magnet'||k==='maxHp'){const r=Math.round(v*10)/10;return Number.isInteger(r)?String(r):r.toFixed(1);}return _fmtStat12(k,v);};
+function fmtFine12(k,v){if(k==='apCd')return v.toFixed(3)+'秒';if(k==='apDmg')return v.toFixed(2);if(k==='spCharge')return (DATA.SP_TIME/v).toFixed(1)+'秒';return fmtStat(k,v);}
+function fmtPair12(u,cur,next,max,l){let a=fmtStat(u.stat,cur),b=fmtStat(u.stat,next);if(!max&&a===b){a=fmtFine12(u.stat,cur);b=fmtFine12(u.stat,next);}
+  return max?a:`${a} → <em>${b}</em><small class="stp12">${upgStepTxt12(u,l)}</small>`;}
+
+// ---- 3. 出撃前ヘッダー：会場名を1行に収める ----
+function fitSelTitle12(){const h=$('selTitle');if(!h)return;const txt=h.textContent;h.innerHTML='';const s=document.createElement('span');s.className='fit12';s.textContent=txt;h.appendChild(s);
+  const W=h.clientWidth;if(!W)return;let fs=19,ls=.18;const set=()=>{s.style.fontSize=fs+'px';s.style.letterSpacing=ls+'em';s.style.marginRight=(-ls)+'em';s.style.transform='';};set();
+  while(s.offsetWidth>W&&ls>0){ls=Math.max(0,+(ls-.03).toFixed(2));set();}
+  while(s.offsetWidth>W&&fs>13){fs--;set();}
+  while(s.offsetWidth*.86>W&&fs>11){fs--;set();}
+  if(s.offsetWidth>W){const k=Math.max(.6,W/s.offsetWidth);s.style.transform=`scaleX(${k})`;}}
+const _openSelect12=openSelect;
+openSelect=function(){_openSelect12.apply(this,arguments);fitSelTitle12();requestAnimationFrame(fitSelTitle12);};
+const _refreshSelect12=refreshSelect;
+refreshSelect=function(){const r=_refreshSelect12.apply(this,arguments);if(screen==='select')fitSelTitle12();return r;};
+addEventListener('resize',()=>{if(screen==='select')fitSelTitle12();});
+
+(function(){const st=document.createElement('style');st.textContent=`
+#select>.head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;height:50px;padding:0 10px}
+#select>.head .back{white-space:nowrap;flex-shrink:0;min-height:38px;padding:7px 12px}
+#select>.head .coin{justify-self:end}
+#select>.head h2{min-width:0;margin:0;display:flex;justify-content:center;align-items:center;white-space:nowrap;line-height:1;overflow:visible}
+#select>.head h2 .fit12{display:inline-block;white-space:nowrap;transform-origin:center}
+.rwBox12{margin:6px auto 4px;max-width:300px;text-align:left;background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:6px 12px;box-shadow:0 3px 0 rgba(58,31,92,.2)}
+.rwBox12 .r{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:800;padding:2px 0}
+.rwBox12 .r b{font-variant-numeric:tabular-nums}
+.rwBox12 .r em{font-style:normal;font-size:10px;color:#fff;background:#e0405a;border-radius:999px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.rwBox12 .r i{font-style:normal;font-size:11px;color:var(--ink2)}
+.rwBox12 .nt{font-size:10.5px;color:var(--ink2);font-weight:700;margin:-2px 0 2px}
+.rwBox12 .tot{border-top:2px dashed rgba(58,31,92,.25);margin-top:3px;padding-top:5px;font-size:15px}
+.rwBox12 .hold{text-align:right;font-size:11px;color:var(--ink2);font-weight:700}
+.stp12{display:block;font-size:10px;color:var(--ink2);font-weight:700;margin-top:1px}
+`;document.head.appendChild(st);})();
 
 </script>
 </body></html>
