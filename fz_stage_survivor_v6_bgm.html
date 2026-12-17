@@ -4966,4 +4966,122 @@ showResult=function(){_showResult10.apply(this,arguments);try{if(!G.cleared||G.v
   $('resSub').textContent=`${G.venue.name}${G.hard?'（ハード）':G.venue.extra?'（追加公演）':''}　公演成功！ ${nm}を静めた`;}catch(e){}};
 
 </script>
+<script>
+/* =========================================================
+   手応えの強化：ヒット → まとめ撃破 → ハート回収
+   ========================================================= */
+const JUICE={sparkCap:170,sparkCapLite:70,frameBudget:26,trailMax:80};
+/* ---------- 効果音（間隔と同時数の上限は既存の sfx の仕組みを使う） ---------- */
+Object.assign(GAP,{slashA:45,slashB:45,slashX:90,thud:110,multi:110,multiBig:400,bigKill:120,heartSpark:90});
+const _sfx11=sfx;
+sfx=function(n,arg){
+  if(n==='pop'&&G&&(G.kf||0)>=1)return;   // 同じフレームの2体目以降の撃破音は、まとめ連打に回す
+  if(!['slashA','slashB','slashX','thud','multi','multiBig','bigKill'].includes(n))return _sfx11(n,arg);
+  if(!SND.c||!SND.se)return;const now=performance.now();if(now-(SND.last[n]||0)<(GAP[n]||30))return;
+  while(SND.win.length&&now-SND.win[0]>70)SND.win.shift();if(SND.win.length>=(LITE?4:6)&&n!=='multiBig')return;SND.win.push(now);SND.last[n]=now;const r=Math.random();
+  try{switch(n){
+  case'slashA':tone('sawtooth',1500+r*200,600,.05,.02);noise(.04,.022,5200,'highpass');break;                 // 往路：シュッ
+  case'slashB':tone('triangle',1975,1975,.09,.026);tone('square',2637,2637,.05,.012,.02);noise(.03,.014,6000,'highpass');break; // 復路：キィン
+  case'slashX':tone('triangle',1568,1568,.07,.022);tone('triangle',2093,2093,.1,.024,.05);tone('sine',3136,3136,.12,.014,.09);break; // 往復どちらも：キラン
+  case'thud':tone('sine',90,32,.3,.16);noise(.2,.08,220,'lowpass');tone('square',60,40,.08,.03);break;      // 床ドン
+  case'multi':{const k=Math.min(6,arg||3);for(let i=0;i<k;i++)tone('square',880*Math.pow(2,[0,4,7,12,16,19][i]/12),0,.035,.018,i*.028);break;}
+  case'multiBig':[0,4,7,12,16].forEach((s,i)=>tone('triangle',1046*Math.pow(2,s/12),0,.09,.024,i*.045));noise(.12,.02,7000,'highpass',.18);break;
+  case'bigKill':tone('square',330,110,.12,.04);noise(.1,.05,1200,'bandpass');break;
+  }}catch(e){}
+};
+
+/* ---------- ヒットの火花（専用の軽い粒子） ---------- */
+function spark11(x,y,a,col,n,spd,size){if(!G.spk)G.spk=[];const cap=LITE?JUICE.sparkCapLite:JUICE.sparkCap;G.spkF=(G.spkF||0);
+  for(let i=0;i<n;i++){if(G.spkF>=JUICE.frameBudget)return;if(G.spk.length>=cap)G.spk.shift();const aa=a+rand(-.9,.9),s=spd*rand(.5,1);G.spk.push({x,y,vx:Math.cos(aa)*s,vy:Math.sin(aa)*s,t:0,dur:rand(.16,.28),c:col,s:size||(Math.random()<.5?3:2)});G.spkF++;}}
+const _damage11=damage;
+damage=function(e,amt,owner,src){const was=!e.dead&&!e.inv;const r=_damage11(e,amt,owner,src);
+  if(was&&G&&amt>0){const a=Math.atan2(e.y-G.py,e.x-G.px),col=MB[G.op].color;spark11(e.x,e.y-8,a,Math.random()<.35?'#ffffff':col,e.type==='boss'?4:LITE?1:2,e.type==='boss'?220:170);}
+  return r;};
+// 天音の三日月：往路と復路で音と光を変える。両方当たった敵は「キラン」
+const _nh11=nh;
+nh=function(e,amt,atk){const r=_nh11(e,amt,atk);
+  if(G&&G.op==='amane'&&atk&&'back' in atk&&!atk.special){const a=Math.atan2(atk.vy||0,atk.vx||1);
+    if(!atk.back){e.cresOut=atk.id;sfx('slashA');spark11(e.x,e.y-8,a,MB.amane.light,3,200);spark11(e.x,e.y-8,a,'#ffffff',1,240);}
+    else if(e.cresOut===atk.id){sfx('slashX');spark11(e.x,e.y-8,a,'#ffd23f',4,240);if(G.clock-(G.x2T||-9)>.18){G.x2T=G.clock;G.fx.push({k:'txt',x:e.x,y:e.y-26,s:'×2',col:'#ffb020',t:0,dur:.45});}G.stat.cresBoth=(G.stat.cresBoth||0)+1;}
+    else{sfx('slashB');spark11(e.x,e.y-8,a,'#ffd23f',3,200);}}
+  return r;};
+// まなふぃの床ドン：低い音と、足元から広がるドットの衝撃波
+const _onSlam11=onSlam;
+onSlam=function(x,y,ex,ey){_onSlam11(x,y,ex,ey);if(!G)return;sfx('thud');G.shake=Math.max(G.shake,3.5);
+  (G.ring11=G.ring11||[]).push({x,y:y+4,t:0,dur:.42,r:(G.S.N.slamR||60)*WL().s*1.15},{x,y:y+4,t:-.08,dur:.42,r:(G.S.N.slamR||60)*WL().s*.75});
+  for(let i=0;i<(LITE?6:12);i++){const a=i/(LITE?6:12)*TAU;spark11(x+Math.cos(a)*18,y+4+Math.sin(a)*8,a,i%2?MB.mana.color:'#ffffff',1,190,3);}};
+
+/* ---------- まとめ撃破 ---------- */
+const _pacify11=pacify;
+pacify=function(e,owner,src){const hb=G.hearts.length;_pacify11(e,owner,src);if(e.type==='boss')return;
+  G.kf=(G.kf||0)+1;const kc=G.kc||(G.kc={n:0,t:-9,shown:0});if(G.clock-kc.t<.45)kc.n++;else{kc.n=1;kc.shown=0;}kc.t=G.clock;
+  // 弾けて、その場所からハートが散る
+  const a0=Math.atan2(e.y-G.py,e.x-G.px);for(let i=hb;i<G.hearts.length;i++){const h=G.hearts[i],a=a0+rand(-.9,.9),s=rand(60,125);h.vx=Math.cos(a)*s;h.vy=Math.sin(a)*s;h.vz=rand(200,260);}
+  const col=(e.bk&&BOSSDEF[e.bk]&&BOSSDEF[e.bk].col)||MB[G.op].light||'#ff7ab8';
+  spark11(e.x,e.y-8,rand(0,TAU),col,LITE?2:4,150,3);spark11(e.x,e.y-8,rand(0,TAU),'#ffffff',LITE?1:2,120,2);
+  if(isBig(e)){if(G.clock-(G.bigT||0)>.25){G.bigT=G.clock;G.hit6=Math.max(G.hit6||0,.035);G.shake=Math.max(G.shake,3);sfx('bigKill');G.fx.push({k:'ring',x:e.x,y:e.y-6,r0:8,r1:e.r*2.6,t:0,dur:.3,col:'#ffffff',w:5});}}
+};
+function multiKill11(){const n=G.kf||0;G.kf=0;if(n>=2)sfx('multi',n);
+  const kc=G.kc;if(kc&&kc.n>=10){const th=kc.n>=50?50:kc.n>=30?30:kc.n>=18?18:10;if(th>kc.shown){kc.shown=th;sfx('multiBig');G.shake=Math.max(G.shake,2.5);
+    G.ml11={n:kc.n,t:0,dur:1.1};G.fx.push({k:'ring',x:G.px,y:G.py-8,r0:20,r1:140,t:0,dur:.35,col:MB[G.op].light,w:5,follow:true});G.stat.multiBest=Math.max(G.stat.multiBest||0,kc.n);}}}
+
+/* ---------- ハート回収 ---------- */
+const _collect11=collect;
+collect=function(v){_collect11(v);G.stat.hearts=(G.stat.hearts||0)+1;const b=G.hb11||(G.hb11={n:0,t:-9,bt:-9});if(G.clock-b.t<.25)b.n++;else b.n=1;b.t=G.clock;
+  if(b.n>=5&&G.clock-b.bt>.3){b.bt=G.clock;const x=$('xpBar');x.classList.remove('bump11');void x.offsetWidth;x.classList.add('bump11');G.fx.push({k:'ring',x:G.px,y:G.py-8,r0:8,r1:46,t:0,dur:.25,col:'#ffb3d4',w:3,follow:true});}
+  if(!LITE&&Math.random()<.5)spark11(G.px+rand(-8,8),G.py-14,-Math.PI/2+rand(-1,1),Math.random()<.5?'#ff7ab8':'#ffffff',1,90,2);};
+const _updHearts11=updHearts;
+updHearts=function(dt){_updHearts11(dt);let n=0;for(const h of G.hearts){if(!h.mag){h.tr=null;continue;}if(++n>JUICE.trailMax)break;const tr=h.tr||(h.tr=[]);tr.push(h.x,h.y-(h.z||0)-6);if(tr.length>10)tr.splice(0,2);}};
+
+/* ---------- 毎フレームの更新 ---------- */
+const _simulate11=simulate;
+simulate=function(rdt){const r=_simulate11(rdt);if(!G)return r;G.spkF=0;
+  if(G.spk){const dt=rdt*(G.slow||1);for(const p of G.spk){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.9;p.vy*=.9;}G.spk=G.spk.filter(p=>p.t<p.dur);}
+  if(G.ml11){G.ml11.t+=rdt;if(G.ml11.t>G.ml11.dur)G.ml11=null;}
+  if(G.ring11){for(const q of G.ring11)q.t+=rdt;G.ring11=G.ring11.filter(q=>q.t<q.dur);}
+  if(screen==='play')multiKill11();
+  for(const c of G.cres||[]){const tr=c.tr11||(c.tr11=[]);tr.push(c.x,c.y);if(tr.length>18)tr.splice(0,2);}
+  return r;};
+
+/* ---------- 描画 ---------- */
+const _drawPickups11=drawPickups;
+drawPickups=function(g,V){
+  // 吸い寄せられるハートの軌跡
+  for(const h of G.hearts){const tr=h.tr;if(!tr||tr.length<4)continue;for(let i=0,k=0;i<tr.length-2;i+=2,k++){const al=(k+1)/(tr.length/2),s=Math.max(2,Math.round(5*al)),x=Math.round(tr[i]),y=Math.round(tr[i+1]);g.globalAlpha=.6*al;g.fillStyle='#3a1f5c';g.fillRect(x-s/2-1,y-s/2-1,s+2,s+2);g.globalAlpha=.9*al;g.fillStyle=k%2?'#ffffff':'#ff4f9a';g.fillRect(x-s/2,y-s/2,s,s);}g.globalAlpha=1;}
+  _drawPickups11(g,V);};
+const _drawAttack11=drawAttack;
+drawAttack=function(g,V){
+  // 三日月の残像（往路はピンク、復路は金色）
+  for(const c of G.cres||[]){const tr=c.tr11;if(!tr||tr.length<6)continue;const c1=c.back?'#ffb020':MB.amane.color,c2=c.back?'#ffe08a':MB.amane.light,n=tr.length/2;
+    for(let i=0,k=0;i<tr.length-4;i+=2,k++){const al=(k+1)/(n-1),s=Math.max(3,Math.round(c.r*.6*al));const x=Math.round(tr[i]),y=Math.round(tr[i+1]);g.globalAlpha=.5*al;g.fillStyle='#3a1f5c';g.fillRect(x-s/2-1,y-s/2-1,s+2,s+2);g.globalAlpha=.85*al;g.fillStyle=k%2?c2:c1;g.fillRect(x-s/2,y-s/2,s,s);}
+    g.globalAlpha=1;if(c.back){g.strokeStyle='rgba(255,176,32,.7)';g.lineWidth=3;g.beginPath();g.arc(c.x,c.y,c.r*1.05,0,TAU);g.stroke();}}
+  _drawAttack11(g,V);
+  // 床ドンの衝撃波（ドットの輪）
+  if(G.ring11)for(const q of G.ring11){if(q.t<0)continue;const p=q.t/q.dur,r=q.r*easeOut(p),n=Math.max(12,Math.floor(r/7)),al=1-p,col=MB.mana.color;
+    for(let i=0;i<n;i++){const a=i/n*TAU,x=Math.round(q.x+Math.cos(a)*r),y=Math.round(q.y+Math.sin(a)*r*.55);g.globalAlpha=al*.7;g.fillStyle='#3a1f5c';g.fillRect(x-4,y-3,8,6);g.globalAlpha=al;g.fillStyle=i%2?col:'#ffffff';g.fillRect(x-3,y-2,6,4);}
+    g.globalAlpha=al*.9;g.fillStyle=col;for(let i=0;i<n;i+=2){const a=i/n*TAU+.1;g.fillRect(Math.round(q.x+Math.cos(a)*r*.78)-2,Math.round(q.y+Math.sin(a)*r*.43)-1,3,3);}g.globalAlpha=1;}
+  // 火花
+  if(G.spk)for(const p of G.spk){const al=1-p.t/p.dur,x=Math.round(p.x),y=Math.round(p.y);g.globalAlpha=al*.55;g.fillStyle='#3a1f5c';g.fillRect(x-p.s/2-1,y-p.s/2-1,p.s+2,p.s+2);g.globalAlpha=al;g.fillStyle=p.c;g.fillRect(x-p.s/2,y-p.s/2,p.s,p.s);}g.globalAlpha=1;
+};
+// HPが少ないときの赤い縁取り
+const _drawScreen11=drawScreen;
+drawScreen=function(g){_drawScreen11(g);if(!G||G.over||screen==='result')return;
+  // まとめ撃破の表示（画面上部・キャラに重ならない位置）
+  const ml=G.ml11;if(ml){const p=ml.t/ml.dur,sc=p<.12?.6+3.3*p:p<.22?1.2-(p-.12)*2:1,al=p>.75?1-(p-.75)/.25:1,m=MB[G.op];g.save();g.globalAlpha=al;g.translate(VW/2,Math.min(170,VH*.2)-8*p);g.scale(sc,sc);g.textAlign='center';g.textBaseline='middle';
+    g.font=`900 13px ${FONT}`;outText(g,'まとめて',0,-17,'#ffffff',4);g.font=`900 30px ${FONT}`;outText(g,`${ml.n}体！`,0,8,ml.n>=30?'#ffd23f':m.light,6);g.restore();}const k=G.hp/G.S.maxHp;if(k>.3)return;
+  const pulse=.5+.5*Math.sin(G.clock*(k<.15?9:6)),al=(.18+.22*(1-k/.3))*(.6+.4*pulse);const gr=g.createRadialGradient(VW/2,VH/2,Math.min(VW,VH)*.35,VW/2,VH/2,Math.max(VW,VH)*.75);gr.addColorStop(0,'rgba(255,61,85,0)');gr.addColorStop(1,`rgba(255,61,85,${al})`);g.fillStyle=gr;g.fillRect(0,0,VW,VH);};
+(function(){const st=document.createElement('style');st.textContent=`#xpBar.bump11{animation:xpBump11 .32s cubic-bezier(.3,1.8,.5,1)}
+@keyframes xpBump11{0%{transform:scaleY(1)}30%{transform:scaleY(1.6) scaleX(1.02);box-shadow:0 0 0 3px #ffb3d4,0 0 14px 4px #ff7ab8}100%{transform:none}}`;document.head.appendChild(st);})();
+
+// 三日月の折り返し：金色にきらっと光って戻ってくる
+const _turnPoint11=turnPoint;
+turnPoint=function(c){_turnPoint11(c);c.tr11=[];for(let i=0;i<(LITE?4:8);i++)spark11(c.x,c.y,i/(LITE?4:8)*TAU,i%2?'#ffd23f':'#ffffff',1,160,3);G.fx.push({k:'ring',x:c.x,y:c.y,r0:4,r1:c.r*1.8,t:0,dur:.22,col:'#ffd23f',w:4});};
+// リザルト：ハートは個数で、まとめ撃破の最高数も表示
+const _showResult11=showResult;
+showResult=function(){_showResult11.apply(this,arguments);try{const st=$('resStats');if(!st||!G)return;const sp=[...st.children];
+  for(let i=0;i<sp.length;i++){if(sp[i].textContent==='回収したハート'&&sp[i+1])sp[i+1].textContent=`${G.stat.hearts||0} 個`;}
+  if((G.stat.multiBest||0)>=10){const a=document.createElement('span'),b=document.createElement('b');a.textContent='まとめ撃破（最大）';b.textContent=`${G.stat.multiBest} 体`;st.append(a,b);}
+  if(G.op==='amane'&&(G.stat.cresBoth||0)>0){const a=document.createElement('span'),b=document.createElement('b');a.textContent='三日月 往復ヒット';b.textContent=`${G.stat.cresBoth} 回`;st.append(a,b);}}catch(e){}};
+
+</script>
 </body></html>
