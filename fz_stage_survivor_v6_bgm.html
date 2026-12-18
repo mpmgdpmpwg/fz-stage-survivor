@@ -1163,7 +1163,7 @@ function updEnemies(dt){
   for(const e of E){
     if(e.dead)continue;e.t+=dt;e.flash-=dt;
     const dx=px-e.x,dy=py-e.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
-    let sp=e.spd*(e.buff?1.65:1);if(e.mark>0)e.mark-=dt;
+    let sp=e.spd*(e.buff?1.65:1)*(e.cdSlow>G.clock?.75:1);if(e.mark>0)e.mark-=dt;
     for(const z of SZ){if((e.x-z.x)**2+(e.y-z.y)**2<(z.r+e.r)**2){sp*=.45;break;}}
     e.vx=ux*sp;e.vy=uy*sp;
     switch(e.type){
@@ -5739,7 +5739,7 @@ const GC_CROWN_URL=(()=>{const P=['....X....','.X..X..X.','.XX.X.XX.','.XXXXXXX.
 function gcCardEl(c,o){o=o||{};const el=document.createElement('div');el.className=`gcK r${c.rar} ${o.size||'m'}`;el.style.setProperty('--mcol',MB[c.op].color);
   if(o.back){el.classList.add('back');el.innerHTML='<div class="bk"></div>';return el;}
   const own=o.own||gcOwn(c.id);el.innerHTML=`<div class="ph"><img alt=""><div class="fb"><b>${c.name}</b></div></div><div class="fr"><i class="sw"></i><i class="run"></i></div><i class="in"></i>${c.rar==='SSR'?'<i class="rim"><i class="sw"></i></i><i class="crown"></i>':''}<i class="gm a"></i><i class="gm b"></i><i class="gm c"></i><i class="gm d"></i><span class="bdg">${c.rar}</span>`+
-    (o.cap!==false?`<div class="cap"><b>${o.size==='s'?MB[c.op].name.slice(-2):c.name}</b>${o.size==='s'?'':`<small>${c.label}</small>`}</div>`:'')+
+    (o.cap!==false?`<div class="cap"><b>${o.size==='s'?gcFN(c.op):c.name}</b>${o.size==='s'?'':`<small>${c.label}</small>`}</div>`:'')+
     (o.tags!==false&&(own.n>1||own.lb)?`<span class="tg">${own.lb?`<em>${'★'.repeat(own.lb)}</em>`:''}${own.n>1?`×${own.n}`:''}</span>`:'')+(o.isNew?'<span class="nw">NEW</span>':'')+(o.oshi?'<span class="os">推</span>':'');
   const im=el.querySelector('img');im.decoding='async';im.referrerPolicy='no-referrer';im.style.objectPosition=gcPos(c);im.onerror=()=>el.classList.add('fail');im.src=c.src;return el;}
 function gcRarTag(r){return `<span class="gcRar r${r}">${r}</span>`;}
@@ -5797,11 +5797,11 @@ function gcShowRates(){const o=SAVE.gacha.oshi,R=GC_CFG.rate,pct=v=>(Math.round(
 // ---------- カード一覧・詳細 ----------
 let GC_LF='all';
 function gcShowList(){const own=GC_CARDS.filter(c=>gcOwn(c.id).n>0).length;let h=`<div class="gcMH">カード一覧 <small>${own}/${GC_CARDS.length}</small></div><div class="gcFilt">`;
-  for(const f of['all',...GC_ORDER])h+=`<button class="${GC_LF===f?'on':''}" data-f="${f}" ${f!=='all'?`style="--oc:${MB[f].color}"`:''}>${f==='all'?'すべて':MB[f].name.slice(-2)}</button>`;
+  for(const f of['all',...GC_ORDER])h+=`<button class="${GC_LF===f?'on':''}" data-f="${f}" ${f!=='all'?`style="--oc:${MB[f].color}"`:''}>${f==='all'?'すべて':gcFN(f)}</button>`;
   h+='</div><div class="gcMB" id="gcListBody"></div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>';gcModal(h);
   $('gcModal').querySelectorAll('.gcFilt button').forEach(b=>b.onclick=()=>{GC_LF=b.dataset.f;gcShowList();});const body=$('gcListBody');
   for(const s of[...GC_SETS].reverse()){const cards=GC_CARDS.filter(c=>c.set===s.id&&(GC_LF==='all'||c.op===GC_LF));if(!cards.length)continue;body.insertAdjacentHTML('beforeend',`<div class="gcRSet">${gcRarTag(s.rar)} ${s.label}</div>`);
-    const grid=document.createElement('div');grid.className='gcGrid';for(const c of cards){const o=gcOwn(c.id),k=gcCardEl(c,{size:'s',back:o.n<1});if(o.n<1)k.insertAdjacentHTML('beforeend',`<span class="lk">${MB[c.op].name.slice(-2)}</span>`);
+    const grid=document.createElement('div');grid.className='gcGrid';for(const c of cards){const o=gcOwn(c.id),k=gcCardEl(c,{size:'s',back:o.n<1});if(o.n<1)k.insertAdjacentHTML('beforeend',`<span class="lk">${gcFN(c.op)}</span>`);
       k.onclick=()=>{if(o.n>0)gcShowDetail(c.id,()=>gcShowList());else sfx('warn');};grid.appendChild(k);}body.appendChild(grid);}}
 function gcShowDetail(id,back){const c=GC_BY[id],o=gcOwn(id),max=GC_CFG.maxLB;
   gcModal(`<div class="gcMH">${gcRarTag(c.rar)} カード詳細</div><div class="gcMB gcDet"><div class="gcDetK" id="gcDetK"></div>
@@ -5827,7 +5827,7 @@ function renderFuse(){const g=SAVE.gacha,top=$('fzTop'),list=$('fzList'),bar=$('
     top.querySelector('.fzChg').onclick=()=>{FZ2.mode='target';FZ2.m=null;sfx('tap');renderFuse();};}
   else top.innerHTML='<div class="fzEmpty">① 強化するカードを選んでください</div>';
   list.innerHTML='';list.scrollTop=0;
-  if(FZ2.mode==='target'||!T){step.innerHTML=`<div class="fzSH">① 強化するカードを選ぶ</div><div class="gcFilt">${['all',...GC_ORDER].map(f=>`<button class="${FZ2.f===f?'on':''}" data-f="${f}" ${f!=='all'?`style="--oc:${MB[f].color}"`:''}>${f==='all'?'すべて':MB[f].name.slice(-2)}</button>`).join('')}</div>`;
+  if(FZ2.mode==='target'||!T){step.innerHTML=`<div class="fzSH">① 強化するカードを選ぶ</div><div class="gcFilt">${['all',...GC_ORDER].map(f=>`<button class="${FZ2.f===f?'on':''}" data-f="${f}" ${f!=='all'?`style="--oc:${MB[f].color}"`:''}>${f==='all'?'すべて':gcFN(f)}</button>`).join('')}</div>`;
     step.querySelectorAll('.gcFilt button').forEach(b=>b.onclick=()=>{FZ2.f=b.dataset.f;renderFuse();});
     const L=GC_CARDS.filter(c=>gcOwn(c.id).n>0&&(FZ2.f==='all'||c.op===FZ2.f)).sort((a,b)=>['SSR','SR','R'].indexOf(a.rar)-['SSR','SR','R'].indexOf(b.rar));
     if(!L.length)list.innerHTML='<div class="fzEmpty">カードがありません。ガチャで集めよう</div>';const grid=document.createElement('div');grid.className='gcGrid';
@@ -5839,7 +5839,7 @@ function renderFuse(){const g=SAVE.gacha,top=$('fzTop'),list=$('fzList'),bar=$('
   // ③ 確認と合成
   const o=gcOwn(T.id);if(!FZ2.m){bar.innerHTML=`<div class="fzHint">素材を選ぶと、成功率と消費内容がここに出ます</div>`;bar.classList.add('on');return;}
   const Mc=GC_BY[FZ2.m],mo=gcOwn(Mc.id),rate=Mc.set===T.set?GC_CFG.sameRate:GC_CFG.otherRate,left=mo.n-1;
-  bar.innerHTML=`<div class="fzConf"><div class="fzRate ${rate>=1?'hi':''}"><small>成功率</small><b>${Math.round(rate*100)}％</b></div><div class="fzUse"><small>③ 消費する素材</small><b>${gcRarTag(Mc.rar)}${MB[Mc.op].name.slice(-2)}・${Mc.label.replace(/^\d+年 /,'')}</b><span>残り ${mo.n} → <b>${left}</b>枚　／　凸 ${o.lb} → ${o.lb+1}</span>${left===0?`<em>この衣装の所持が0枚になります${mo.lb?`（凸${mo.lb}も失われます）`:''}</em>`:''}</div></div><button class="btn fzGo" id="fzGo">合成する</button>`;bar.classList.add('on');
+  bar.innerHTML=`<div class="fzConf"><div class="fzRate ${rate>=1?'hi':''}"><small>成功率</small><b>${Math.round(rate*100)}％</b></div><div class="fzUse"><small>③ 消費する素材</small><b>${gcRarTag(Mc.rar)}${gcFN(Mc.op)}・${Mc.label.replace(/^\d+年 /,'')}</b><span>残り ${mo.n} → <b>${left}</b>枚　／　凸 ${o.lb} → ${o.lb+1}</span>${left===0?`<em>この衣装の所持が0枚になります${mo.lb?`（凸${mo.lb}も失われます）`:''}</em>`:''}</div></div><button class="btn fzGo" id="fzGo">合成する</button>`;bar.classList.add('on');
   $('fzGo').onclick=()=>{if(GCH.busy)return;GCH.busy=true;$('fzGo').disabled=true;const tid=T.id,r=gcFuse(tid,FZ2.m);sfx('gcFuse');setTimeout(()=>{GCH.busy=false;gcFuseResult(tid,r);},420);};}
 function gcFuseResult(tid,r){const t=GC_BY[tid];FZ2.m=null;if(!r){renderFuse();return;}if(gcOwn(tid).lb>=GC_CFG.maxLB)FZ2.mode='target';
   gcModal(`<div class="gcMH">${r.ok?'凸成功！':'失敗…'}</div><div class="gcMB gcFR ${r.ok?'ok':'ng'}"><div class="gcFRk" id="gcFRk"></div><div class="big">${r.ok?`凸 ${r.lb} になりました`:`凸 ${r.lb} のまま（素材は消費）`}</div><div class="lb">${'★'.repeat(r.lb)}${'☆'.repeat(GC_CFG.maxLB-r.lb)}</div></div>
@@ -6055,6 +6055,307 @@ function gcEndOpen(){const A=GCH.open;if(!A)return;GCH.open=null;$('gcOpen').cla
 .fzConf{flex:1;display:flex;gap:8px;align-items:center;min-width:0}.fzRate{text-align:center;flex:none}.fzRate small{display:block;font-size:10px;font-weight:900;color:var(--ink2)}.fzRate b{font-size:24px;color:#e0405a}.fzRate.hi b{color:#1aa35a}
 .fzUse{font-size:11px;display:flex;flex-direction:column;min-width:0}.fzUse small{font-size:10px;color:var(--ink2);font-weight:900}.fzUse b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fzUse em{font-style:normal;color:#b01c38;font-weight:900;font-size:10.5px}
 .fzGo{width:104px;height:56px;font-size:17px;letter-spacing:.04em;flex:none}
+`;document.head.appendChild(st);})();
+
+</script>
+<script>
+/* =========================================================
+   カードの能力と出撃前の編成（初回試遊用の数値は DK_CFG に集約）
+   ========================================================= */
+const DK_CFG={
+  // カードのメンバー → 基礎ステータス補正（％、R/SR/SSRの0凸）
+  base:{amane:{apDmg:[3,4.5,6]},karen:{spCharge:[4,6,8]},yui:{maxHp:[2,3,4],apDmg:[2,3,4]},suzuka:{maxHp:[4,6,8]},ruka:{apCd:[2.5,3.5,4.5]},mana:{speed:[3,4.5,6]},noel:{magnet:[5,7.5,10]}},
+  lbMul:[1,1,1.2,1.2,1.3],rarIdx:{R:0,SR:1,SSR:2},decks:3,
+  statLabel:{maxHp:'最大HP',apDmg:'アピール力',apCd:'通常攻撃間隔',speed:'移動速度',magnet:'回収半径',spCharge:'必殺ゲージ獲得量'},
+  statOrder:['maxHp','apDmg','apCd','speed','magnet','spCharge'],
+  // 衣装の特殊効果（凸0〜3で累積、m4は4凸カードをメインに置いたとき）
+  fx:{
+   'fz-2022-sep':{name:'受け流し',p:[{ready:12,cut:.30,push:0},{push:70},{cut:.35},{ready:10,push:90}],m4:{spd:.12,dur:3},
+     t:['12秒間ノーダメージでいると、次の被弾を30%軽減','軽減発動時、半径70pxの雑魚を押し返す','軽減率30%→35%','準備の無被弾時間12秒→10秒、押し返し半径70px→90px'],t4:'軽減発動後、3秒間移動速度＋12%'},
+   'fz-2023-floral':{name:'花道ダッシュ',p:[{need:20,spd:.10,dur:3,cd:8,mag:0},{mag:.25},{need:18},{dur:4,spd:.14}],m4:{pull:220},
+     t:['ハートを20個拾うと3秒間移動速度＋10%（間隔は最低8秒）','加速中はハート回収半径＋25%','必要なハート20個→18個','持続3秒→4秒、移動速度＋10%→＋14%'],t4:'加速終了時に半径220pxのハートを引き寄せる'},
+   'fz-2023-organza':{name:'リボンの輪',p:[{need:8,r:95,k:.7,cd:6,slow:0},{slow:1.5},{r:115},{need:6}],m4:{delay:.4,r:150,k:.5},
+     t:['通常攻撃8回で半径95pxの輪（威力70%）。間隔は最低6秒','輪が当たった雑魚の移動速度を1.5秒間−25%','輪の半径95px→115px','必要な通常攻撃8回→6回'],t4:'0.4秒後に半径150px・威力50%の二重目の輪'},
+   'fz-2022-debut':{name:'はじめの一歩',p:[{sp:.15,buffT:0,buffK:0},{buffT:5,buffK:.12},{sp:.20},{buffT:7,buffK:.15}],m4:{extra:1},
+     t:['最初のキャラLvアップで必殺ゲージ＋15','最初の必殺終了後、5秒間通常攻撃の威力＋12%','必殺ゲージ＋15→＋20','通常攻撃強化5秒→7秒、威力＋12%→＋15%'],t4:'最初のキャラLvアップでスキル候補が1枠増える'},
+   'fz-2024-nk':{name:'星座のステージ',p:[{r:125,dur:5,max:5,big:1},{big:1.5},{r:145},{dur:7,max:7}],m4:{at:3,k:2},
+     t:['必殺終了地点に半径125pxの星座（5秒）。範囲内の敵に通常攻撃が当たると威力100%の星（1体1秒間隔・最大5発）','大型敵・ボスへの星の威力150%','星座の半径125px→145px','持続5秒→7秒、最大5発→7発'],t4:'星が3発落ちると星座の中心から威力200%の範囲攻撃'},
+   'fz-2025-magic':{name:'マジックリロール',p:[{rr:1,keep:false,fresh:false},{keep:true},{rr:2},{fresh:true}],m4:{chest:1},
+     t:['キャラLvアップの候補を1公演1回引き直せる','候補を1つ残して、ほかを引き直せる','引き直し1回→2回','入れ替えた候補は直後の引き直しに出にくくなる'],t4:'宝箱の強化候補も1公演1回引き直せる'},
+   'fz-2025-butterfly':{name:'バタフライリバイブ',p:[{hp:.25,inv:1.5,push:0,spd:0},{push:130},{hp:.35},{inv:2.5,spd:.18}],m4:{sp:.25,ap:.20,dur:6},
+     t:['致死ダメージ時にHP25%で復帰し1.5秒無敵（1公演1回）','復帰時に半径130pxの雑魚を押し返す','復帰HP25%→35%','無敵1.5秒→2.5秒、復帰後5秒間移動速度＋18%'],t4:'復帰時に必殺ゲージ＋25、6秒間アピール力＋20%'},
+   'fz-standard':{name:'クラウンブレイク',p:[{dur:10,hits:6,k:.7,vuln:0,vulnT:6},{vuln:.12},{dur:14},{k:1,vuln:.18}],m4:{sp:.20,r:180,k:.5},
+     t:['ボスの波ごとに最も近いボス1体に王冠。10秒以内に通常攻撃6回命中で、蓄積した実ダメージの70%で追撃','王冠を割ったボスは6秒間通常攻撃の被ダメージ＋12%','王冠の有効時間10秒→14秒','追撃70%→100%、被ダメージ増加＋12%→＋18%'],t4:'王冠を割ると必殺ゲージ＋20、周囲180pxの雑魚にも追撃の50%'},
+  }};
+
+// ---------- 編成のセーブ ----------
+function dkFix(){if(!SAVE)return;if(!SAVE.decks||typeof SAVE.decks!=='object')SAVE.decks={};for(const id of GC_ORDER){const d=SAVE.decks[id]||(SAVE.decks[id]={cur:0,list:[]});
+  if(!(d.cur>=0&&d.cur<DK_CFG.decks))d.cur=0;for(let i=0;i<DK_CFG.decks;i++){const s=d.list[i]=Array.isArray(d.list[i])?d.list[i].slice(0,3):[null,null,null];while(s.length<3)s.push(null);
+    for(let k=0;k<3;k++){if(s[k]&&(!GC_BY[s[k]]||gcOwn(s[k]).n<1))s[k]=null;for(let j=0;j<k;j++)if(s[k]&&s[k]===s[j])s[k]=null;}}}}
+const _fixSave8_16=fixSave8;fixSave8=function(){_fixSave8_16.apply(this,arguments);dkFix();};dkFix();saveSave();
+const dkDeck=(op,i)=>{const d=SAVE.decks[op];return d.list[i==null?d.cur:i];};
+// 合成で所持が0枚になったカードは、入っている編成枠を空にする
+const _gcFuse16=gcFuse;gcFuse=function(){const r=_gcFuse16.apply(this,arguments);dkFix();saveSave();return r;};
+
+// ---------- 補正と特殊効果の計算 ----------
+function dkCardBonus(id){const c=GC_BY[id],o=gcOwn(id),B=DK_CFG.base[c.op],ri=DK_CFG.rarIdx[c.rar],m=DK_CFG.lbMul[Math.min(4,o.lb)],r={};for(const k in B)r[k]=B[k][ri]*m;return r;}
+function dkCompute(slots){const bonus={};for(const k of DK_CFG.statOrder)bonus[k]=0;const best={};
+  slots.forEach((id,i)=>{if(!id||!GC_BY[id]||gcOwn(id).n<1)return;const b=dkCardBonus(id);for(const k in b)bonus[k]+=b[k];const c=GC_BY[id],lb=gcOwn(id).lb,cur=best[c.set];
+    if(!cur||lb>cur.lb||(lb===cur.lb&&i===0&&cur.slot!==0))best[c.set]={id,lb,slot:i};});
+  const fx={};for(const set in best){const b=best[set],F=DK_CFG.fx[set];if(!F)continue;const p=Object.assign({},...F.p.slice(0,Math.min(3,b.lb)+1));fx[set]={set,id:b.id,lb:b.lb,main4:b.lb>=4&&b.slot===0,p,m4:F.m4,name:F.name};}
+  for(const k in bonus)bonus[k]=Math.round(bonus[k]*100)/100;return {bonus,fx};}
+function dkFxLines(f){const F=DK_CFG.fx[f.set],L=F.t.slice(0,Math.min(3,f.lb)+1).map((t,i)=>({t,lv:i}));return L;}
+
+// ---------- 出撃時に編成を確定して反映 ----------
+const _newGame16=newGame;
+newGame=function(op,vid){const r=_newGame16.apply(this,arguments);try{dkApply(op);}catch(e){console.warn(e);}return r;};
+function dkApply(op){dkFix();saveSave();const d=SAVE.decks[op],slots=d.list[d.cur].slice(),C=dkCompute(slots),S=G.S,b=C.bonus;const full=G.hp>=S.maxHp-1e-6;
+  S.maxHp*=1+b.maxHp/100;S.apDmg*=1+b.apDmg/100;S.apCd*=1-b.apCd/100;S.speed*=1+b.speed/100;S.magnet*=1+b.magnet/100;S.spCharge*=1+b.spCharge/100;if(full)G.hp=S.maxHp;
+  G.dk={slots,deckNo:d.cur,bonus:b,fx:C.fx,buffs:[],lastHurt:G.clock||0,hearts:0,floralCd:0,fires:0,ringCd:0,atk:0,firstLv:false,firstSp:false,revived:false,rr:0,rrChest:0,crown:null,wave:null,stars:null,fxv:[]};
+  const M=C.fx['fz-2025-magic'];if(M){G.dk.rr=M.p.rr;G.dk.rrChest=M.main4?1:0;}G.stat.deck=slots.filter(Boolean).length;}
+const dkF=set=>G&&G.dk&&G.dk.fx[set];
+// 時限バフ（同じ種類は重ねず延長）
+function dkBuff(key,stat,frac,dur){const D=G.dk,S=G.S;let b=D.buffs.find(x=>x.key===key);if(b){b.until=G.clock+dur;return;}const delta=stat==='apCd'?-S.apCd*frac:S[stat]*frac;S[stat]+=delta;D.buffs.push({key,stat,delta,until:G.clock+dur});}
+function dkFxPush(o){if(G&&G.dk)G.dk.fxv.push(Object.assign({t:0},o));}
+
+// ---------- 受け流し・バタフライリバイブ（被弾） ----------
+const _hurt16=hurt;
+hurt=function(dmg,src){if(!G||!G.dk)return _hurt16(dmg,src);const D=G.dk,hp0=G.hp,f=dkF('fz-2022-sep');
+  const ready=f&&G.iframe<=0&&!G.over&&!(G.bar>0)&&G.clock-D.lastHurt>=f.p.ready;_hurt16(ready?dmg*(1-f.p.cut):dmg,src);
+  if(G.hp<hp0||D.revivedNow){D.lastHurt=G.clock;D.revivedNow=false;if(ready){G.stat.parry=(G.stat.parry||0)+1;dkFxPush({k:'parry',dur:.45});sfx('shield');
+      if(f.p.push)dkPushOut(G.px,G.py,f.p.push,620);if(f.main4)dkBuff('sepSpd','speed',f.m4.spd,f.m4.dur);}}};
+function dkPushOut(x,y,R,kb){for(const e of G.enemies){if(e.dead||e.type==='boss'||!isSmall(e))continue;const dx=e.x-x,dy=e.y-y;if(dx*dx+dy*dy<R*R)push(e,dx||1,dy,kb);}G.fx.push({k:'ring',x,y,r0:10,r1:R,t:0,dur:.3,col:'#ffffff',w:6});}
+const _gameOver16=gameOver;
+gameOver=function(){const f=dkF('fz-2025-butterfly');if(f&&!G.dk.revived&&!G.cleared){const D=G.dk,p=f.p;D.revived=true;D.revivedNow=true;G.hp=Math.max(1,G.S.maxHp*p.hp);G.iframe=p.inv;G.stat.revive=1;
+    if(p.push)dkPushOut(G.px,G.py,p.push,760);if(p.spd)dkBuff('bfSpd','speed',p.spd,5);if(f.main4){addSp(f.m4.sp);dkBuff('bfAp','apDmg',f.m4.ap,f.m4.dur);}
+    dkFxPush({k:'butterfly',dur:1.4});G.tags.push({name:'バタフライリバイブ！',col:'#7fe0c8',t:0,dur:1.6});sfx('lvup');G.shake=Math.max(G.shake,4);return;}
+  return _gameOver16.apply(this,arguments);};
+
+// ---------- 花道ダッシュ（ハート回収） ----------
+const _collect16=collect;
+collect=function(v){_collect16(v);const f=dkF('fz-2023-floral');if(!f)return;const D=G.dk;D.hearts++;if(D.hearts>=f.p.need&&G.clock>=D.floralCd){D.hearts=0;D.floralCd=G.clock+f.p.cd;const p=f.p;
+    dkBuff('flSpd','speed',p.spd,p.dur);if(p.mag)dkBuff('flMag','magnet',p.mag,p.dur);D.floralEnd=G.clock+p.dur;G.stat.floral=(G.stat.floral||0)+1;dkFxPush({k:'petal',dur:p.dur});sfx('dash');
+    if(f.main4)seqAdd(p.dur,()=>{if(!G||G.over)return;let n=0;for(const h of G.hearts){if((h.x-G.px)**2+(h.y-G.py)**2<f.m4.pull*f.m4.pull){h.mag=true;n++;}}G.fx.push({k:'ring',x:G.px,y:G.py,r0:f.m4.pull,r1:20,t:0,dur:.35,col:'#ff9ec8',w:5,follow:true});G.stat.floralPull=(G.stat.floralPull||0)+n;});}};
+
+// ---------- 通常攻撃の発動（リボンの輪・王冠の数え方） ----------
+const _updWeapon16=updWeapon;
+updWeapon=function(dt,moved){const b=G.nT;const r=_updWeapon16.apply(this,arguments);if(!G.dk)return r;
+  if(G.op==='yui'){// 優衣の通常攻撃は周回するチャーム：攻撃間隔ごとに1回の発動として数える
+    const D=G.dk,per=Math.max(.3,G.S.apCd*WL().c*(1-tbv('c_rubber','cut')));D.yT=(D.yT||0)+dt;if(D.yT>=per){D.yT-=per;dkOnFire();}}
+  else if(G.nT>b+.01)dkOnFire();return r;};
+function dkOnFire(){const D=G.dk;D.atk++;const f=dkF('fz-2023-organza');if(!f)return;D.fires++;if(D.fires>=f.p.need&&G.clock>=D.ringCd){D.fires=0;D.ringCd=G.clock+f.p.cd;dkRing(G.px,G.py,f.p.r,f.p.k,f.p.slow);G.stat.ribbon=(G.stat.ribbon||0)+1;
+    if(f.main4)seqAdd(f.m4.delay,()=>{if(G&&!G.over)dkRing(G.px,G.py,f.m4.r,f.m4.k,f.p.slow);});}}
+function dkRing(x,y,R,k,slow){const dmg=pw()*k;for(const e of G.enemies.slice()){if(e.dead||e.isProxy)continue;const dx=e.x-x,dy=e.y-y;if(dx*dx+dy*dy>(R+e.r)*(R+e.r))continue;damage(e,dmg,G.op,'card');if(slow&&e.type!=='boss'&&isSmall(e))e.cdSlow=G.clock+slow;}
+  dkFxPush({k:'ribbon',x,y,R,dur:.4});sfx('swing');}
+
+// ---------- 与ダメージ（星座・王冠・はじめの一歩） ----------
+const _damage16=damage;
+damage=function(e,amt,owner,src){if(!G||!G.dk||!e||e.isProxy||src!=='normal')return _damage16(e,amt,owner,src);const D=G.dk;
+  if(D.debutT>G.clock)amt*=1+D.debutK;if(e.crownVuln>G.clock)amt*=1+e.crownVulnR;
+  const hp0=e.hp,r=_damage16(e,amt,owner,src),dealt=Math.max(0,hp0-Math.max(0,e.hp));
+  const C=D.crown;if(C&&C.boss===e&&!C.done){C.acc+=dealt;if(C.lastAtk!==D.atk){C.lastAtk=D.atk;C.hits++;if(C.hits>=C.need)dkCrownBreak(C);}}
+  const S=D.stars;if(S&&G.clock<S.until&&S.n<S.max&&!e.dead&&(e.nkT||0)<=G.clock&&(e.x-S.x)**2+(e.y-S.y)**2<S.r*S.r){e.nkT=G.clock+1;S.n++;const big=e.type==='boss'||isBig(e);const k=big?S.big:1;
+    dkFxPush({k:'star',e,x:e.x,y:e.y,dur:.35});seqAdd(.18,()=>{if(G&&!e.dead)damage(e,pw()*k,G.op,'card');});G.stat.nkStar=(G.stat.nkStar||0)+1;
+    if(S.m4&&S.n===S.m4.at)seqAdd(.25,()=>{if(!G||G.over)return;aoe(S.x,S.y,S.r,pw()*S.m4.k,G.op,'card');dkFxPush({k:'starBurst',x:S.x,y:S.y,R:S.r,dur:.45});G.shake=Math.max(G.shake,4);sfx('boom');});}
+  return r;};
+
+// ---------- 必殺の終了（はじめの一歩・星座のステージ） ----------
+const SP_END16={amane:2.4,karen:null,yui:1.6,suzuka:1.3,ruka:null,mana:1.1,noel:1.8};
+const _releaseSpecial16=releaseSpecial;
+releaseSpecial=function(){const op=G&&G.charge&&G.charge.id;const r=_releaseSpecial16.apply(this,arguments);if(G&&G.dk&&op){const d=SP_END16[op]!=null?SP_END16[op]:(G.S.SP.dur||2);seqAdd(d,dkOnSpecialEnd);}return r;};
+function dkOnSpecialEnd(){if(!G||G.over)return;const D=G.dk,fd=dkF('fz-2022-debut');
+  if(fd&&!D.firstSpEnd&&fd.p.buffT){D.firstSpEnd=true;D.debutT=G.clock+fd.p.buffT;D.debutK=fd.p.buffK;G.tags.push({name:`はじめの一歩 通常攻撃+${Math.round(fd.p.buffK*100)}%`,col:'#ff9ec8',t:0,dur:1.4});}
+  if(fd&&!D.firstSpEnd)D.firstSpEnd=true;
+  const fn=dkF('fz-2024-nk');if(fn){D.stars={x:G.px,y:G.py,r:fn.p.r,until:G.clock+fn.p.dur,dur:fn.p.dur,n:0,max:fn.p.max,big:fn.p.big,m4:fn.main4?fn.m4:null};G.stat.nkStage=(G.stat.nkStage||0)+1;sfx('ring');}}
+
+// ---------- はじめの一歩（最初のキャラLvアップ） ----------
+const _onLevelUp16=onLevelUp;
+onLevelUp=function(){const r=_onLevelUp16.apply(this,arguments);const f=dkF('fz-2022-debut');if(f&&!G.dk.firstSp){G.dk.firstSp=true;addSp(f.p.sp);G.fx.push({k:'txt',x:G.px,y:G.py-82,s:`はじめの一歩 必殺+${Math.round(f.p.sp*100)}`,col:'#ff9ec8',t:0,dur:1.1});}return r;};
+const _buildChoices16=buildChoices;
+buildChoices=function(){const out=_buildChoices16.apply(this,arguments);const f=dkF('fz-2022-debut');
+  if(f&&f.main4&&!G.dk.firstLv){G.dk.firstLv=true;const keys=new Set(out.map(dkKey));for(let i=0;i<12;i++){const c=_buildChoices16.apply(this,arguments).find(o=>!keys.has(dkKey(o)));if(c){out.push(c);G.stat.debutExtra=1;break;}}}
+  else if(G&&G.dk)G.dk.firstLv=true;return out;};
+function dkKey(o){return o.kind+':'+(o.s?o.s.id:o.it?o.it.id:o.kind==='lb'?o.t+o.id:'w');}
+
+// ---------- マジックリロール（引き直し） ----------
+const _renderCards16=renderCards;
+renderCards=function(){const r=_renderCards16.apply(this,arguments);try{dkRerollUI();}catch(e){}return r;};
+function dkRerollUI(){const LC=$('lvCards');LC.classList.toggle('n4',lvChoices.length>3);LC.classList.toggle('cmp',lvChoices.length>3);let box=$('dkRR');if(!box){box=document.createElement('div');box.id='dkRR';$('lvup').appendChild(box);}box.innerHTML='';const f=dkF('fz-2025-magic');if(!f)return;
+  const chest=lvMode==='chest',left=chest?G.dk.rrChest:G.dk.rr;if(left<=0)return;LC.classList.add('cmp');G.dk.keep=G.dk.keep==null?-1:G.dk.keep;
+  if(f.p.keep&&!chest){[...$('lvCards').children].forEach((c,i)=>{const k=document.createElement('button');k.className='dkKeep'+(G.dk.keep===i?' on':'');k.textContent=G.dk.keep===i?'残す ✓':'残す';
+    k.onclick=e=>{e.stopPropagation();G.dk.keep=G.dk.keep===i?-1:i;sfx('tap');dkRerollUI();};c.appendChild(k);});}
+  const b=document.createElement('button');b.className='dkRRBtn';b.innerHTML=`✦ マジックリロール <small>残り${left}回${f.p.keep&&!chest?'・「残す」以外を引き直し':''}</small>`;
+  b.onclick=e=>{e.stopPropagation();dkReroll(chest);};box.appendChild(b);}
+function dkReroll(chest){const D=G.dk,f=dkF('fz-2025-magic');if(!f||picking)return;if(chest){if(D.rrChest<=0)return;D.rrChest--;}else{if(D.rr<=0)return;D.rr--;}
+  const keepI=!chest&&f.p.keep?D.keep:-1,old=lvChoices.slice(),need=old.length-(keepI>=0?1:0),removed=new Set(old.filter((o,i)=>i!==keepI).map(dkKey));
+  const gen=()=>chest?chestChoices():_buildChoices16(),seen=new Set(keepI>=0?[dkKey(old[keepI])]:[]),pool=[];
+  const fill=(fresh)=>{for(let t=0;t<24&&pool.length<need;t++)for(const o of gen()){const k=dkKey(o);if(seen.has(k)||(fresh&&removed.has(k)))continue;seen.add(k);pool.push(o);if(pool.length>=need)break;}};
+  fill(f.p.fresh);fill(false);for(let t=0;t<6&&pool.length<need;t++)for(const o of gen()){if(pool.length>=need)break;pool.push(o);}
+  const out=[];let k=0;for(let i=0;i<old.length;i++){if(i===keepI)out.push(old[i]);else out.push(pool[k++]||old[i]);}lvChoices=out;D.keep=-1;G.stat.reroll=(G.stat.reroll||0)+1;sfx('gcSparkle');renderCards();lockCards(250);}
+
+// ---------- クラウンブレイク（ボスの波ごとに1体） ----------
+const _spawnFruit16=spawnFruit;
+spawnFruit=function(bk,o){const b=_spawnFruit16.apply(this,arguments);if(G&&G.dk&&dkF('fz-standard')){const D=G.dk,key=o&&o.rush==='endless'?'e'+o.wave:o&&o.rush==='dome'?'d'+o.k:null;if(!D.wave||(key?D.wave.key!==key:(D.wave.key||G.clock-D.wave.t>.3)))D.wave={key,t:G.clock,list:[],done:false};D.wave.list.push(b);}return b;};
+function dkCrownPick(){const D=G.dk,W=D.wave;if(!W||W.done||G.clock-W.t<.3)return;W.done=true;const f=dkF('fz-standard'),L=W.list.filter(b=>!b.dead);if(!L.length)return;
+  let best=null,bd=1e18;for(const b of L){const d=(b.x-G.px)**2+(b.y-G.py)**2;if(d<bd){bd=d;best=b;}}
+  D.crown={boss:best,until:G.clock+f.p.dur,dur:f.p.dur,hits:0,need:f.p.hits,acc:0,lastAtk:-1,done:false,k:f.p.k,vuln:f.p.vuln,vulnT:f.p.vulnT,m4:f.main4?f.m4:null};G.stat.crowns=(G.stat.crowns||0)+1;}
+function dkCrownBreak(C){C.done=true;const b=C.boss,dmg=C.acc*C.k;G.stat.crownBreak=(G.stat.crownBreak||0)+1;G.stat.crownDmg=Math.round(dmg);
+  if(!b.dead)damage(b,dmg,G.op,'card');if(C.vuln){b.crownVuln=G.clock+C.vulnT;b.crownVulnR=C.vuln;}dkFxPush({k:'crownBreak',x:b.x,y:b.y-70,dur:.6});G.shake=Math.max(G.shake,6);sfx('boom');
+  G.fx.push({k:'txt',x:b.x,y:b.y-96,s:`クラウンブレイク ${Math.round(dmg)}`,col:'#ffd23f',t:0,dur:1.1});
+  if(C.m4){addSp(C.m4.sp);for(const e of G.enemies.slice()){if(e.dead||e===b||e.type==='boss')continue;if((e.x-b.x)**2+(e.y-b.y)**2<C.m4.r*C.m4.r)damage(e,dmg*C.m4.k,G.op,'card');}G.fx.push({k:'ring',x:b.x,y:b.y,r0:20,r1:C.m4.r,t:0,dur:.35,col:'#ffd23f',w:8});}}
+
+// ---------- 毎フレーム ----------
+const _simulate16=simulate;
+simulate=function(rdt){const r=_simulate16(rdt);if(!G||!G.dk||screen!=='play')return r;const D=G.dk;
+  for(const b of D.buffs)if(G.clock>=b.until){G.S[b.stat]-=b.delta;b.dead=true;}D.buffs=D.buffs.filter(b=>!b.dead);
+  dkCrownPick();const C=D.crown;if(C&&!C.done&&(C.boss.dead||G.clock>C.until))C.done=true;if(C&&C.done&&!C.fade)C.fade=G.clock;if(C&&C.fade&&G.clock-C.fade>.6)D.crown=null;
+  if(D.stars&&G.clock>D.stars.until+.4)D.stars=null;for(const v of D.fxv)v.t+=rdt;D.fxv=D.fxv.filter(v=>v.t<v.dur);return r;};
+// ---------- ドットの演出 ----------
+const CROWN_IMG16=(()=>{const i=new Image();i.src=GC_CROWN_URL;return i;})();
+const _drawGroundKits16=drawGroundKits;
+drawGroundKits=function(g,V){_drawGroundKits16(g,V);if(!G||!G.dk)return;const S=G.dk.stars;if(!S)return;const left=S.until-G.clock,al=left<0?Math.max(0,1+left/.4):Math.min(1,.5+left);
+  g.save();g.globalAlpha=al*.85;g.setLineDash([6,8]);g.strokeStyle='#9ad7ff';g.lineWidth=3;g.beginPath();g.arc(S.x,S.y,S.r,0,TAU);g.stroke();g.setLineDash([]);
+  const pts=[[0,-.6],[.45,-.2],[.25,.45],[-.3,.4],[-.5,-.15]];g.strokeStyle='rgba(154,215,255,.6)';g.lineWidth=2;g.beginPath();pts.forEach((p,i)=>{const x=S.x+p[0]*S.r*.8,y=S.y+p[1]*S.r*.8;i?g.lineTo(x,y):g.moveTo(x,y);});g.closePath();g.stroke();
+  for(const p of pts){const x=Math.round(S.x+p[0]*S.r*.8),y=Math.round(S.y+p[1]*S.r*.8);g.fillStyle='#ffffff';g.fillRect(x-3,y-1,6,2);g.fillRect(x-1,y-3,2,6);}
+  g.font=`900 11px ${FONT}`;g.textAlign='center';outText(g,`★${S.max-S.n}`,S.x,S.y-S.r-8,'#9ad7ff',4);g.restore();};
+const _drawParts16=drawParts;
+drawParts=function(g){_drawParts16(g);if(!G||!G.dk)return;const D=G.dk,t=G.clock;
+  const C=D.crown;if(C&&!C.boss.dead){const b=C.boss,al=C.fade?Math.max(0,1-(t-C.fade)/.6):1,y=b.y-86-(b.z||0)+Math.sin(t*4)*3;g.save();g.globalAlpha=al;g.imageSmoothingEnabled=false;
+    if(!C.done&&CROWN_IMG16.complete)g.drawImage(CROWN_IMG16,Math.round(b.x-18),Math.round(y-12),36,24);
+    if(!C.done){const w=48;g.fillStyle='#3a1f5c';g.fillRect(b.x-w/2-1,y+15,w+2,6);g.fillStyle='#ffd23f';g.fillRect(b.x-w/2,y+16,w*C.hits/C.need,4);const tl=Math.max(0,(C.until-t)/C.dur);g.fillStyle='#ffffff';g.fillRect(b.x-w/2,y+20,w*tl,1);}g.restore();}
+  if(G.dk.fx['fz-2022-sep']){const f=G.dk.fx['fz-2022-sep'];if(t-D.lastHurt>=f.p.ready&&!G.over){const x=Math.round(G.px+16),y=Math.round(G.py-44+Math.sin(t*5)*2);g.fillStyle='#3a1f5c';g.fillRect(x-6,y-7,12,13);g.fillStyle='#d6e4ff';g.fillRect(x-5,y-6,10,8);g.fillRect(x-3,y+2,6,2);g.fillStyle='#ffffff';g.fillRect(x-4,y-5,3,3);}}
+  for(const v of D.fxv){const p=v.t/v.dur;
+    if(v.k==='ribbon'){const r=v.R*(.3+.7*easeOut(p));g.globalAlpha=1-p;for(let i=0;i<24;i++){const a=i/24*TAU+p*2;g.fillStyle=i%2?'#ff7ab8':'#ffffff';g.fillRect(Math.round(v.x+Math.cos(a)*r)-3,Math.round(v.y+Math.sin(a)*r*.8)-2,6,4);}g.globalAlpha=1;}
+    if(v.k==='star'){const y=v.y-60*(1-p);g.fillStyle='#ffe14d';g.fillRect(Math.round(v.x)-4,Math.round(y)-1,8,2);g.fillRect(Math.round(v.x)-1,Math.round(y)-4,2,8);g.fillStyle='rgba(255,225,77,.5)';g.fillRect(Math.round(v.x)-1,Math.round(y)-16,2,12);}
+    if(v.k==='starBurst'){g.strokeStyle=`rgba(154,215,255,${1-p})`;g.lineWidth=6;g.beginPath();g.arc(v.x,v.y,v.R*easeOut(p),0,TAU);g.stroke();}
+    if(v.k==='crownBreak'){for(let i=0;i<8;i++){const a=i/8*TAU,d=40*p;g.fillStyle=i%2?'#ffd23f':'#ffffff';g.fillRect(Math.round(v.x+Math.cos(a)*d)-3,Math.round(v.y+Math.sin(a)*d)-3,6,6);}}
+    if(v.k==='parry'){g.strokeStyle=`rgba(214,228,255,${1-p})`;g.lineWidth=5;g.beginPath();g.arc(G.px,G.py-8,20+30*p,0,TAU);g.stroke();}
+    if(v.k==='butterfly'){for(let i=0;i<6;i++){const a=i/6*TAU+t*2,r=20+50*p,x=Math.round(G.px+Math.cos(a)*r),y=Math.round(G.py-10+Math.sin(a)*r*.7-30*p),w=Math.abs(Math.sin(t*14+i))*4+1;g.globalAlpha=1-p*.8;g.fillStyle=i%2?'#7fe0c8':'#ffb3e6';g.fillRect(x-w-1,y-3,w,5);g.fillRect(x+1,y-3,w,5);g.fillStyle='#3a1f5c';g.fillRect(x,y-3,1,6);}g.globalAlpha=1;}
+    if(v.k==='petal'&&!G.over){for(let i=0;i<3;i++){const q=((t*1.7+i/3)%1),x=Math.round(G.px-10+i*10+Math.sin(t*5+i)*4),y=Math.round(G.py+4-q*26);g.globalAlpha=1-q;g.fillStyle=i%2?'#ff9ec8':'#ffd0e4';g.fillRect(x-2,y-1,4,3);}g.globalAlpha=1;}}};
+
+// =========================================================
+//  編成タブ・ナビ・ホームの歯車・出撃確認
+// =========================================================
+const GC_FN={amane:'天音',karen:'かれん',yui:'優衣',suzuka:'寿々歌',ruka:'瑠夏',mana:'まな',noel:'ノエル'};function gcFN(id){return GC_FN[id]||MB[id].name;}
+const DKU={op:null,fromSel:false,slot:0,cand:null,f:{rar:'all',op:'all',set:'all'}};
+ICONS.deck=['XXX..XXX..','X.X..X.X..','X.XXXXXXX.','X.XX...XX.','XXXX...XX.','..XX...XX.','..XX...XX.','..XXXXXXX.','..........','..........'];
+(function(){const nav=$('tabbar'),setB=nav.querySelector('[data-tab="set"]'),fuseB=nav.querySelector('[data-tab="fuse"]');setB.style.display='none';
+  const b=document.createElement('button');b.dataset.tab='deck';b.innerHTML='<canvas class="pix" width="10" height="10"></canvas>編成';nav.insertBefore(b,fuseB);
+  const g=b.querySelector('canvas').getContext('2d');g.fillStyle='#3a1f5c';ICONS.deck.forEach((r,y)=>{for(let x=0;x<10;x++)if(r[x]==='X')g.fillRect(x,y,1,1);});b.addEventListener('click',()=>{audioInit();sfx('tap');DKU.fromSel=false;openTab('deck');});
+  const P=document.createElement('div');P.className='tab';P.id='tDeck';P.innerHTML='<div class="head"><h2>編成</h2><span class="gcTkChip" id="dkHead"></span></div><div id="dkBody"><div id="dkMem"></div><div id="dkTabs"></div><div id="dkSlots"></div><div id="dkMainFx"></div><div id="dkStats"></div><div id="dkBtns"></div></div>';$('tSet').parentNode.insertBefore(P,$('tSet'));
+  // ホームの歯車 → 設定
+  const gear=document.createElement('button');gear.id='homeGear';gear.setAttribute('aria-label','設定');gear.innerHTML='<canvas class="pix" width="10" height="10"></canvas>';$('tHome').appendChild(gear);
+  const gg=gear.querySelector('canvas').getContext('2d');gg.fillStyle='#3a1f5c';ICONS.set.forEach((r,y)=>{for(let x=0;x<10;x++)if(r[x]==='X')gg.fillRect(x,y,1,1);});gear.onclick=()=>{audioInit();sfx('tap');openTab('set');};
+  const sh=$('tSet').querySelector('.head');sh.innerHTML='<button class="back" id="setBack">‹ ホーム</button><h2>設定</h2><span></span>';$('setBack').onclick=()=>{sfx('tap');openTab('home');};
+  // 出撃確認：編成パネル
+  const foot=document.querySelector('#select .selFoot'),dp=document.createElement('div');dp.id='selDeck';foot.insertBefore(dp,$('startBtn'));})();
+const _openTab16=openTab;
+openTab=function(t,id){_openTab16.apply(this,arguments);$('tDeck').classList.toggle('on',t==='deck');if(t==='deck')renderDeck();if(t==='set'){document.querySelectorAll('#tabbar button').forEach(b=>b.classList.toggle('on',b.dataset.tab==='home'));}};
+// ホーム：コインの横にガチャ券
+const _renderHome16=renderHome;
+renderHome=function(){const r=_renderHome16.apply(this,arguments);try{const tg=$('oshiTag');if(tg&&!tg.querySelector('.homeTk')){const s=document.createElement('span');s.className='homeTk';tg.appendChild(s);}const s=tg.querySelector('.homeTk');s.innerHTML=`<i class="gcTkIco"></i>${SAVE.gacha.tickets}`;}catch(e){}return r;};
+
+// ---------- 編成タブ ----------
+function dkTotals(slots){return dkCompute(slots).bonus;}
+function dkFmt(k,v){if(!v)return '±0%';const s=(Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'');return k==='apCd'?`−${s}%`:`＋${s}%`;}
+function renderDeck(){if(!DKU.op)DKU.op=soloId||SAVE.solo||GC_ORDER[0];dkFix();const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],C=dkCompute(slots);
+  $('dkHead').textContent=`カード ${GC_CARDS.filter(c=>gcOwn(c.id).n>0).length}種`;
+  const mem=$('dkMem');mem.innerHTML='';for(const id of GC_ORDER){const b=document.createElement('button');b.className='dkMemB'+(id===op?' on':'');b.style.setProperty('--oc',MB[id].color);const f=mkSpr(id,'face',1);f.classList.add('pix');b.appendChild(f);b.insertAdjacentHTML('beforeend',`<span>${gcFN(id)}</span>`);b.onclick=()=>{DKU.op=id;sfx('tap');renderDeck();};mem.appendChild(b);}
+  $('dkTabs').innerHTML=`<span class="dkWho" style="color:${MB[op].color}">${MB[op].name}の編成</span>`+[0,1,2].map(i=>`<button class="${i===D.cur?'on':''}" data-i="${i}">編成${i+1}<small>${D.list[i].filter(Boolean).length}/3</small></button>`).join('');
+  $('dkTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{D.cur=+b.dataset.i;saveSave();sfx('tap');renderDeck();});
+  const sl=$('dkSlots');sl.innerHTML='';[1,0,2].forEach(i=>{const id=slots[i],w=document.createElement('button');w.className='dkSlot '+(i===0?'main':'sub');w.innerHTML=`<span class="dkLab">${i===0?'メイン':'サブ'}</span>`;
+    if(id){w.appendChild(gcCardEl(GC_BY[id],{size:i===0?'m':'s'}));}else w.insertAdjacentHTML('beforeend','<div class="dkEmpty"><b>＋</b><small>カードを選ぶ</small></div>');w.onclick=()=>{sfx('tap');dkOpenSheet(i);};sl.appendChild(w);});
+  const mid=slots[0],mfx=$('dkMainFx');if(mid){const c=GC_BY[mid],F=DK_CFG.fx[c.set],lb=gcOwn(mid).lb;mfx.innerHTML=lb>=4?`<b class="on">4凸メイン効果 発動中</b>${F.name}：${F.t4}`:`<b>4凸メイン効果</b>${F.name}：${F.t4}<em>（このカードを4凸にすると解放・今 凸${lb}）</em>`;}
+  else mfx.innerHTML='<b>4凸メイン効果</b>4凸のカードをメインに置くと、その衣装の追加効果が発動します';
+  const st=$('dkStats');st.innerHTML=DK_CFG.statOrder.map(k=>`<div class="${C.bonus[k]?'on':''}"><span>${DK_CFG.statLabel[k]}</span><b>${dkFmt(k,C.bonus[k])}</b></div>`).join('');
+  const nfx=Object.keys(C.fx).length;$('dkBtns').innerHTML=`<button id="dkFxBtn">発動効果 <b>${nfx}</b></button>${DKU.fromSel?'<button id="dkToSel" class="go">出撃確認へ戻る ›</button>':''}`;
+  $('dkFxBtn').onclick=()=>{sfx('tap');dkShowFx(C);};if(DKU.fromSel)$('dkToSel').onclick=()=>{sfx('tap');DKU.fromSel=false;SAVE.solo=op;saveSave();openSelect();};}
+function dkFxHtml(C){const L=Object.values(C.fx);if(!L.length)return '<div class="fzEmpty">発動中の衣装効果はありません</div>';
+  return L.map(f=>{const c=GC_BY[f.id],F=DK_CFG.fx[f.set];return `<div class="dkFxItem"><div class="h">${gcRarTag(c.rar)}<b>${F.name}</b><small>${c.label}・${gcFN(c.op)} 凸${f.lb}</small></div><ul>${dkFxLines(f).map(x=>`<li><em>${x.lv}凸</em>${x.t}</li>`).join('')}${f.main4?`<li class="m4"><em>4凸メイン</em>${F.t4}</li>`:f.lb>=4?`<li class="off"><em>4凸メイン</em>メインに置くと発動：${F.t4}</li>`:''}</ul></div>`;}).join('');}
+function dkShowFx(C){gcModal(`<div class="gcMH">発動効果</div><div class="gcMB">${dkFxHtml(C)}<p class="gcNote">同じ衣装を複数入れたときは、最も凸が進んだ1枚分（同じならメイン）の効果だけが発動します。</p></div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>`,'sheet');}
+// 枠のシート：所持カードから選ぶ
+function dkOpenSheet(slot){DKU.slot=slot;DKU.cand=null;dkRenderSheet();}
+function dkRenderSheet(){const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],slot=DKU.slot,cur=slots[slot],F=DKU.f;
+  let h=`<div class="gcMH">${slot===0?'メイン':'サブ'}枠のカード <small>${MB[op].name}・編成${D.cur+1}</small></div><div class="dkFilt"><div>${['all','R','SR','SSR'].map(r=>`<button data-k="rar" data-v="${r}" class="${F.rar===r?'on':''}">${r==='all'?'全レア':r}</button>`).join('')}</div>
+    <div>${['all',...GC_ORDER].map(m=>`<button data-k="op" data-v="${m}" class="${F.op===m?'on':''}" ${m!=='all'?`style="--oc:${MB[m].color}"`:''}>${m==='all'?'全員':gcFN(m)}</button>`).join('')}</div>
+    <select id="dkSetSel"><option value="all">すべての衣装</option>${GC_SETS.map(s=>`<option value="${s.id}" ${F.set===s.id?'selected':''}>${s.rar}・${s.label}</option>`).join('')}</select></div>
+    <div class="gcMB"><div class="gcGrid" id="dkCand"></div></div><div id="dkPrev"></div>`;gcModal(h,'sheet');
+  $('gcModal').querySelectorAll('.dkFilt button').forEach(b=>b.onclick=()=>{DKU.f[b.dataset.k]=b.dataset.v;sfx('tap');dkRenderSheet();});$('dkSetSel').onchange=e=>{DKU.f.set=e.target.value;dkRenderSheet();};
+  const L=GC_CARDS.filter(c=>gcOwn(c.id).n>0&&(F.rar==='all'||c.rar===F.rar)&&(F.op==='all'||c.op===F.op)&&(F.set==='all'||c.set===F.set)).sort((a,b)=>['SSR','SR','R'].indexOf(a.rar)-['SSR','SR','R'].indexOf(b.rar)||gcOwn(b.id).lb-gcOwn(a.id).lb);
+  const grid=$('dkCand');if(!L.length)grid.outerHTML='<div class="fzEmpty">条件に合う所持カードがありません</div>';
+  for(const c of L){const k=gcCardEl(c,{size:'s'}),at=slots.indexOf(c.id);if(at>=0)k.insertAdjacentHTML('beforeend',`<span class="dkIn">${at===0?'メイン':'サブ'}</span>`);if(DKU.cand===c.id)k.classList.add('sel');k.onclick=()=>{DKU.cand=c.id;sfx('tap');dkRenderSheet();};grid&&grid.appendChild(k);}
+  dkRenderPrev();}
+function dkRenderPrev(){const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],slot=DKU.slot,cur=slots[slot],box=$('dkPrev');const id=DKU.cand;
+  if(!id){box.innerHTML=`<div class="dkPrevIn"><div class="dkHint">カードを押すと、装備前後の補正を確認できます</div><div class="dkPB">${cur?'<button class="btn small sub" id="dkRemove">外す</button>':''}<button class="btn small sub" id="dkCancel">閉じる</button></div></div>`;}
+  else{const after=dkSwap(slots,slot,id),A=dkCompute(slots),B=dkCompute(after);const diff=DK_CFG.statOrder.filter(k=>Math.abs(A.bonus[k]-B.bonus[k])>1e-6).map(k=>`<span>${DK_CFG.statLabel[k]} ${dkFmt(k,A.bonus[k])} → <b>${dkFmt(k,B.bonus[k])}</b></span>`);
+    const key=f=>f?`${f.lb}|${f.main4}`:'';const fx=[];for(const set of new Set([...Object.keys(A.fx),...Object.keys(B.fx)])){const a=A.fx[set],b=B.fx[set],n=DK_CFG.fx[set].name;if(key(a)===key(b))continue;
+      if(!a)fx.push(`<span class="add">＋ ${n}（凸${b.lb}${b.main4?'・4凸メイン':''}）</span>`);else if(!b)fx.push(`<span class="rem">− ${n}</span>`);else fx.push(`<span class="chg">${n} 凸${a.lb}${a.main4?'・メイン':''} → 凸${b.lb}${b.main4?'・4凸メイン':''}</span>`);}
+    const c=GC_BY[id],moved=slots.indexOf(id);box.innerHTML=`<div class="dkPrevIn"><div class="dkPT">${gcRarTag(c.rar)}<b>${c.name}</b><small>${c.label}・凸${gcOwn(id).lb}${moved>=0&&moved!==slot?`（${moved===0?'メイン':'サブ'}から入れ替え）`:''}</small></div>
+      <div class="dkDiff">${diff.length?diff.join(''):'<span>基礎補正の変化なし</span>'}${fx.join('')}</div><div class="dkPB"><button class="btn small" id="dkEquip" ${slots[slot]===id?'disabled':''}>${slots[slot]===id?'装備中':'装備する'}</button><button class="btn small sub" id="dkCancel">やめる</button></div></div>`;
+    if($('dkEquip'))$('dkEquip').onclick=()=>{D.list[D.cur]=dkSwap(slots,slot,id);saveSave();sfx('pickcard');gcClose();renderDeck();renderSelDeck();};}
+  if($('dkRemove'))$('dkRemove').onclick=()=>{slots[slot]=null;saveSave();sfx('tap');gcClose();renderDeck();renderSelDeck();};$('dkCancel').onclick=()=>{gcClose();renderDeck();};}
+// 同じカードは1編成に1枚：別の枠にあれば入れ替える
+function dkSwap(slots,slot,id){const s=slots.slice(),at=s.indexOf(id);if(at>=0&&at!==slot)s[at]=s[slot];s[slot]=id;return s;}
+
+// ---------- 出撃確認（メンバー選択） ----------
+function renderSelDeck(){const el=$('selDeck');if(!el)return;const op=soloId||SAVE.solo;dkFix();const D=SAVE.decks[op],slots=D.list[D.cur],C=dkCompute(slots);
+  el.innerHTML=`<div class="sdInfo"><b>編成${D.cur+1}</b><small>効果${Object.keys(C.fx).length}・凸${slots.filter(Boolean).map(id=>gcOwn(id).lb).join('/')||'-'}</small></div><div class="sdCards"></div><button class="sdBtn">編成変更</button>`;
+  const cs=el.querySelector('.sdCards');slots.forEach((id,i)=>{const w=document.createElement('div');w.className='sdC'+(i===0?' main':'');if(id)w.appendChild(gcCardEl(GC_BY[id],{size:'s',cap:false,tags:false}));else w.innerHTML='<i>＋</i>';cs.appendChild(w);});
+  el.querySelector('.sdBtn').onclick=()=>{sfx('tap');DKU.op=op;DKU.fromSel=true;openTab('deck');};}
+const _refreshSelect16=refreshSelect;
+refreshSelect=function(){const r=_refreshSelect16.apply(this,arguments);try{renderSelDeck();}catch(e){}return r;};
+
+(function(){const st=document.createElement('style');st.textContent=`
+#homeGear{position:absolute;right:10px;top:8px;width:42px;height:42px;border:3px solid var(--ink);border-radius:12px;background:#fff;box-shadow:0 3px 0 var(--ink);display:flex;align-items:center;justify-content:center;z-index:5}
+#homeGear canvas{width:24px;height:24px}
+#tHome{padding-top:46px}
+.selScroll{padding-bottom:calc(176px + var(--sb))}
+.sdC .fb{display:none}
+.homeTk{display:inline-flex;align-items:center;gap:2px;font-weight:900;background:#fff;border:2.5px solid var(--ink);border-radius:999px;padding:2px 9px;margin-left:6px;font-size:14px}
+#tSet .head .back{border:2.5px solid var(--ink);border-radius:10px;background:#fff;font-weight:900;padding:5px 10px;white-space:nowrap}
+#dkBody{flex:1;min-height:0;display:flex;flex-direction:column;gap:7px;padding:0 12px 8px;overflow-y:auto}
+#dkMem{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;flex:none}
+.dkMemB{border:2.5px solid var(--ink);border-radius:10px;background:#fff;padding:2px 0 1px;display:flex;flex-direction:column;align-items:center;font-size:10px;font-weight:900;min-width:0}
+.dkMemB canvas{width:28px;height:28px;image-rendering:pixelated}.dkMemB.on{background:var(--oc);color:#fff;text-shadow:0 1px 0 var(--ink);box-shadow:0 3px 0 var(--ink)}
+#dkTabs{display:flex;align-items:center;gap:5px;flex:none}.dkWho{flex:1;font-weight:900;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dkTabs button{border:2.5px solid var(--ink);border-radius:10px;background:#fff;font-weight:900;font-size:12.5px;padding:4px 8px;display:flex;flex-direction:column;align-items:center;line-height:1.1}#dkTabs button small{font-size:9px;color:var(--ink2)}
+#dkTabs button.on{background:#8b5cf6;color:#fff;box-shadow:0 3px 0 var(--ink)}#dkTabs button.on small{color:#eee}
+#dkSlots{display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:10px;align-items:end;flex:none;padding:12px 4px 0}
+.dkSlot{position:relative;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:stretch}
+.dkSlot .gcK{width:100%}
+.dkLab{position:absolute;left:50%;top:-11px;transform:translateX(-50%);z-index:5;font-size:10px;font-weight:900;background:var(--ink);color:#fff;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.dkSlot.main .dkLab{background:#ff3d77;font-size:11px;padding:2px 12px}
+.dkEmpty{aspect-ratio:4/5;border:3px dashed rgba(58,31,92,.45);border-radius:12px;background:rgba(255,255,255,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ink2);font-weight:900}
+.dkEmpty b{font-size:28px;line-height:1}.dkEmpty small{font-size:10px}
+#dkMainFx{flex:none;font-size:11.5px;background:#fff;border:2.5px solid var(--ink);border-radius:10px;padding:5px 8px;line-height:1.4}
+#dkMainFx b{display:inline-block;font-size:10.5px;background:var(--lav);border-radius:6px;padding:0 6px;margin-right:5px}#dkMainFx b.on{background:#ffd23f}#dkMainFx em{font-style:normal;color:var(--ink2)}
+#dkStats{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:7px 10px}
+#dkStats div{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2);font-weight:800}#dkStats div.on{color:var(--ink)}#dkStats div.on b{color:#e0405a}
+#dkBtns{flex:none;display:flex;gap:8px}#dkBtns button{flex:1;border:2.5px solid var(--ink);border-radius:12px;background:var(--lav);font-weight:900;padding:9px 6px;font-size:13.5px;box-shadow:0 3px 0 var(--ink)}
+#dkBtns button b{background:#8b5cf6;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px}#dkBtns button.go{background:#ff3d77;color:#fff}
+.dkFilt{padding:6px 10px 0;display:flex;flex-direction:column;gap:5px;flex:none}.dkFilt>div{display:flex;gap:4px;overflow-x:auto}
+.dkFilt button{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:900;font-size:11.5px;padding:3px 9px;white-space:nowrap}.dkFilt button.on{background:var(--oc,#8b5cf6);color:#fff}
+.dkFilt select{border:2px solid var(--ink);border-radius:10px;padding:4px 6px;font-weight:800;font-size:12px;background:#fff;color:var(--ink)}
+#gcModal.sheet .gcMW{max-height:86vh}
+.gcK .dkIn{position:absolute;left:50%;bottom:calc(var(--fw) + 12px);transform:translateX(-50%);font-size:8.5px;font-weight:900;background:#ff3d77;color:#fff;border-radius:999px;padding:1px 5px;z-index:3;white-space:nowrap}
+#dkPrev{flex:none;border-top:2px dashed rgba(58,31,92,.2)}.dkPrevIn{padding:8px 12px 10px}
+.dkHint{font-size:12px;color:var(--ink2);font-weight:800;text-align:center;padding:4px 0 8px}.dkPT{font-size:13px;margin-bottom:4px}.dkPT b{margin-right:6px}.dkPT small{color:var(--ink2);font-size:11px}
+.dkDiff{display:flex;flex-direction:column;gap:2px;font-size:12px;margin-bottom:8px;max-height:96px;overflow-y:auto}.dkDiff b{color:#e0405a}.dkDiff .add{color:#1aa35a;font-weight:900}.dkDiff .rem{color:#b01c38;font-weight:900}.dkDiff .chg{color:#7b3fe4;font-weight:900}
+.dkPB{display:flex;gap:8px}.dkPB .btn{flex:1}
+.dkFxItem{background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:8px 10px;margin-bottom:8px}.dkFxItem .h{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.dkFxItem .h b{font-size:15px}.dkFxItem .h small{font-size:11px;color:var(--ink2)}
+.dkFxItem ul{margin:6px 0 0;padding:0;list-style:none;font-size:12px;line-height:1.45}.dkFxItem li{padding:2px 0}.dkFxItem li em{font-style:normal;font-size:10px;font-weight:900;background:var(--lav);border-radius:5px;padding:0 5px;margin-right:5px}
+.dkFxItem li.m4 em{background:#ffd23f}.dkFxItem li.off{color:var(--ink2)}
+#selDeck{display:flex;align-items:center;gap:8px;background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:6px 8px;margin-bottom:8px}
+.sdInfo{display:flex;flex-direction:column;font-size:12px;line-height:1.2;min-width:0}.sdInfo b{font-size:14px}.sdInfo small{color:var(--ink2);font-size:10px;white-space:nowrap}
+.sdCards{flex:1;display:flex;gap:5px;justify-content:center}.sdC{width:34px}.sdC.main{width:42px}.sdC .gcK{width:100%}.sdC i{display:flex;aspect-ratio:4/5;border:2px dashed rgba(58,31,92,.4);border-radius:6px;align-items:center;justify-content:center;font-style:normal;color:var(--ink2);font-weight:900}
+.sdBtn{border:2.5px solid var(--ink);border-radius:10px;background:var(--lav);font-weight:900;padding:7px 9px;font-size:12.5px;white-space:nowrap}
+#dkRR{display:flex;justify-content:center;padding:8px 12px 0}.dkRRBtn{border:3px solid var(--ink);border-radius:14px;background:linear-gradient(90deg,#ffd6f0,#d9c8ff);font-weight:900;font-size:15px;padding:8px 14px;box-shadow:0 4px 0 var(--ink);display:flex;flex-direction:column;align-items:center}.dkRRBtn small{font-size:10.5px;color:var(--ink2)}
+.dkKeep{position:absolute;left:10px;bottom:5px;border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:900;font-size:10.5px;padding:1px 7px;z-index:3;box-shadow:0 2px 0 var(--ink)}.dkKeep.on{background:#ffd23f}
+#lvCards .card{position:relative}
+#lvCards.cmp{gap:8px}#lvCards.cmp .card{padding:5px 10px;gap:9px}#lvCards.cmp .face{width:54px;height:54px}#lvCards.cmp .ct{font-size:15px;margin-top:2px}#lvCards.cmp .cd{font-size:11px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#lvCards.n4{height:56%;gap:7px}#lvCards.n4 .face{width:50px;height:50px}#lvCards.n4 .cd{-webkit-line-clamp:2}
+#lvup.on .card:nth-child(4){animation-delay:.21s}
+@media (max-height:620px){#tHome{padding-top:40px}#tHome .homeBottom .hint:last-child{display:none}#dkBody{gap:5px}.dkMemB canvas{width:22px;height:22px}#dkSlots{padding-top:10px;gap:8px}#dkMainFx{font-size:10.5px;padding:4px 7px}#dkStats{padding:5px 9px;gap:2px 8px}#dkBtns button{padding:7px 6px}}
+@media (max-width:350px){#dkStats div{font-size:10.5px}#dkStats{gap:3px 6px;padding:6px 7px}#dkSlots{grid-template-columns:1fr 1.45fr 1fr}}
 `;document.head.appendChild(st);})();
 
 </script>
