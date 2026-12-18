@@ -5809,7 +5809,7 @@ function gcShowDetail(id,back){const c=GC_BY[id],o=gcOwn(id),max=GC_CFG.maxLB;
     <div class="row"><span>レアリティ</span><b>${c.rar}</b></div><div class="row"><span>所持枚数</span><b>${o.n}枚</b></div>
     <div class="row"><span>凸段階</span><b class="lb">${'★'.repeat(o.lb)}${'☆'.repeat(max-o.lb)} <small>${o.lb}/${max}</small></b></div></div></div>
     <div class="gcMF"><button class="btn small" id="gcFuseBtn" ${o.n<1||o.lb>=max?'disabled':''}>${o.lb>=max?'凸は最大です':'合成する'}</button><button class="btn small sub" id="gcBack">戻る</button></div>`);
-  $('gcDetK').appendChild(gcCardEl(c,{size:'l',tags:false}));$('gcBack').onclick=()=>{sfx('tap');back?back():gcClose();};$('gcFuseBtn').onclick=()=>{if(o.n>0&&o.lb<max)gcGoFuse(id);};}
+  $('gcDetK').appendChild(gcCardEl(c,{size:'l',tags:false,open:true}));$('gcBack').onclick=()=>{sfx('tap');back?back():gcClose();};$('gcFuseBtn').onclick=()=>{if(o.n>0&&o.lb<max)gcGoFuse(id);};}
 function gcGoFuse(id){FZ2.t=id;FZ2.m=null;FZ2.mode='mat';$('gcModal').classList.remove('on');$('gcModal').innerHTML='';sfx('tap');openTab('fuse');}
 
 // ---------- 合成タブ ----------
@@ -6280,12 +6280,12 @@ renderHome=function(){const r=_renderHome16.apply(this,arguments);try{const tg=$
 function dkTotals(slots){return dkCompute(slots).bonus;}
 function dkFmt(k,v){if(!v)return '±0%';const s=(Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'');return k==='apCd'?`−${s}%`:`＋${s}%`;}
 function renderDeck(){if(!DKU.op)DKU.op=soloId||SAVE.solo||GC_ORDER[0];dkFix();const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],C=dkCompute(slots);
-  $('dkHead').textContent=`カード ${GC_CARDS.filter(c=>gcOwn(c.id).n>0).length}種`;
+  $('dkHead').style.display='none';
   const mem=$('dkMem');mem.innerHTML='';for(const id of GC_ORDER){const b=document.createElement('button');b.className='dkMemB'+(id===op?' on':'');b.style.setProperty('--oc',MB[id].color);const f=mkSpr(id,'face',1);f.classList.add('pix');b.appendChild(f);b.insertAdjacentHTML('beforeend',`<span>${gcFN(id)}</span>`);b.onclick=()=>{DKU.op=id;sfx('tap');renderDeck();};mem.appendChild(b);}
   $('dkTabs').innerHTML=`<span class="dkWho" style="color:${MB[op].color}">${MB[op].name}の編成</span>`+[0,1,2].map(i=>`<button class="${i===D.cur?'on':''}" data-i="${i}">編成${i+1}<small>${D.list[i].filter(Boolean).length}/3</small></button>`).join('');
   $('dkTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{D.cur=+b.dataset.i;saveSave();sfx('tap');renderDeck();});
   const sl=$('dkSlots');sl.innerHTML='';[1,0,2].forEach(i=>{const id=slots[i],w=document.createElement('button');w.className='dkSlot '+(i===0?'main':'sub');w.innerHTML=`<span class="dkLab">${i===0?'メイン':'サブ'}</span>`;
-    if(id){w.appendChild(gcCardEl(GC_BY[id],{size:i===0?'m':'s'}));}else w.insertAdjacentHTML('beforeend','<div class="dkEmpty"><b>＋</b><small>カードを選ぶ</small></div>');w.onclick=()=>{sfx('tap');dkOpenSheet(i);};sl.appendChild(w);});
+    if(id){w.appendChild(gcCardEl(GC_BY[id],{size:i===0?'m':'s',count:false}));}else w.insertAdjacentHTML('beforeend','<div class="dkEmpty"><b>＋</b><small>カードを選ぶ</small></div>');w.onclick=()=>{sfx('tap');dkOpenSheet(i);};sl.appendChild(w);});
   const mid=slots[0],mfx=$('dkMainFx');if(mid){const c=GC_BY[mid],F=DK_CFG.fx[c.set],lb=gcOwn(mid).lb;mfx.innerHTML=lb>=4?`<b class="on">4凸メイン効果 発動中</b>${F.name}：${dkT4(c.set)}`:`<b>4凸メイン効果</b>${F.name}：${dkT4(c.set)}<em>（このカードを4凸にすると解放・今 凸${lb}）</em>`;}
   else mfx.innerHTML='<b>4凸メイン効果</b>4凸のカードをメインに置くと、その衣装の追加効果が発動します';
   const st=$('dkStats');st.innerHTML=DK_CFG.statOrder.map(k=>`<div class="${C.bonus[k]?'on':''}"><span>${DK_CFG.statLabel[k]}</span><b>${dkFmt(k,C.bonus[k])}</b></div>`).join('');
@@ -6304,7 +6304,7 @@ function dkRenderSheet(keep){const sc0=keep?dkSheetScroll():null;const op=DKU.op
   $('gcModal').querySelectorAll('.dkFilt button').forEach(b=>b.onclick=()=>{DKU.f[b.dataset.k]=b.dataset.v;sfx('tap');dkRenderSheet();});$('dkSetSel').onchange=e=>{DKU.f.set=e.target.value;dkRenderSheet();};$('dkCand')&&0;
   const L=GC_CARDS.filter(c=>gcOwn(c.id).n>0&&(F.rar==='all'||c.rar===F.rar)&&(F.op==='all'||c.op===F.op)&&(F.set==='all'||c.set===F.set)).sort((a,b)=>['SSR','SR','R'].indexOf(a.rar)-['SSR','SR','R'].indexOf(b.rar)||gcOwn(b.id).lb-gcOwn(a.id).lb);
   const grid=$('dkCand');if(!L.length)grid.outerHTML='<div class="fzEmpty">条件に合う所持カードがありません</div>';
-  for(const c of L){const k=gcCardEl(c,{size:'s'}),at=slots.indexOf(c.id);if(at>=0)k.insertAdjacentHTML('beforeend',`<span class="dkIn">${at===0?'メイン':'サブ'}</span>`);if(DKU.cand===c.id)k.classList.add('sel');dkPress(k,()=>{DKU.cand=c.id;sfx('tap');dkRenderSheet(true);},()=>dkOpenAbility(c.id));grid&&grid.appendChild(k);}
+  for(const c of L){const k=gcCardEl(c,{size:'s',count:false}),at=slots.indexOf(c.id);if(at>=0)k.insertAdjacentHTML('beforeend',`<span class="dkIn">${at===0?'メイン':'サブ'}</span>`);if(DKU.cand===c.id)k.classList.add('sel');dkPress(k,()=>{DKU.cand=c.id;sfx('tap');dkRenderSheet(true);},()=>dkOpenAbility(c.id));grid&&grid.appendChild(k);}
   const mb=$('gcModal').querySelector('.gcMB');if(mb){mb.addEventListener('scroll',()=>{DKU.lpCancel&&DKU.lpCancel();},{passive:true});if(sc0!=null)mb.scrollTop=sc0;}
   dkRenderPrev();}
 function dkRenderPrev(){const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],slot=DKU.slot,cur=slots[slot],box=$('dkPrev');const id=DKU.cand;
@@ -6412,7 +6412,7 @@ function dkDetail(id,back,tb,opt){const c=GC_BY[id],o=gcOwn(id),max=GC_CFG.maxLB
    :`<div class="gcMB dkAb">${dkAbilityHtml(id)}</div>`;
   const foot=`<div class="gcMF">${tb==='card'?`<button class="btn small" id="gcFuseBtn" ${o.n<1||o.lb>=max?'disabled':''}>${o.lb>=max?'凸は最大です':'合成する'}</button>`:''}<button class="btn small sub" id="gcBack">${opt.backLabel||'戻る'}</button></div>`;
   gcModal(`<div class="gcMH">${gcRarTag(c.rar)} カード詳細</div>${tabs}${body}${foot}`);
-  if(tb==='card')$('gcDetK').appendChild(gcCardEl(c,{size:'l',tags:false}));else{const t=$('dkAbK');if(t)t.appendChild(gcCardEl(c,{size:'s',tags:false,cap:false}));}
+  if(tb==='card')$('gcDetK').appendChild(gcCardEl(c,{size:'l',tags:false,open:true}));else{const t=$('dkAbK');if(t)t.appendChild(gcCardEl(c,{size:'s',tags:false,cap:false}));}
   $('gcModal').querySelectorAll('.dkDTabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t===tb)return;sfx('tap');dkDetail(id,back,b.dataset.t,opt);});
   $('gcBack').onclick=()=>{sfx('tap');back?back():gcClose();};if($('gcFuseBtn'))$('gcFuseBtn').onclick=()=>{if(o.n>0&&o.lb<max)gcGoFuse(id);};}
 // 能力タブ：戦闘で使う DK_CFG（基礎補正・効果の値と文章）から作る
@@ -6661,6 +6661,189 @@ gcShowHow=function(){const r=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
 .msNewBox .nt{width:100%;text-align:center;font-size:10.5px;color:var(--ink2);font-weight:800}
 #msResPill{display:block;margin:6px auto 0;border:2.5px solid var(--ink);border-radius:999px;background:#fff6d6;font-weight:900;font-size:12.5px;padding:4px 14px;color:var(--ink);box-shadow:0 2px 0 var(--ink)}#msResPill b{color:#e0405a}
 .gcHowH{margin:6px 0 6px;font-size:13.5px}
+`;document.head.appendChild(st);})();
+
+</script>
+<script>
+/* =========================================================
+   10連のSR以上確定 ／ R累計50枚ごとのSSR確定ガチャ
+   ========================================================= */
+GC_CFG.rate10={SR:.93,SSR:.07};     // 10連の10枠目（SR以上確定）
+GC_CFG.rateSSR={SSR:1};             // SSR確定ガチャ
+GC_CFG.rNeed=50;                    // Rこの枚数ごとにSSR確定ガチャ1回分
+// セーブ：過去のRの累計は記録が残っていないため、このアップデート以降から数える
+function gpFix(){const g=SAVE&&SAVE.gacha;if(!g)return;const s=g.rs&&typeof g.rs==='object'?g.rs:(g.rs={total:0,prog:0,stock:0,seq:0,since:gcToday()});
+  for(const k of ['total','prog','stock','seq'])if(!(s[k]>=0))s[k]=0;s.prog=Math.min(s.prog,GC_CFG.rNeed-1);}
+const _fixSave8_18=fixSave8;fixSave8=function(){_fixSave8_18.apply(this,arguments);try{gpFix();}catch(e){}};gpFix();saveSave();
+// 抽選：レア（枠ごとの表）→ 推しピックアップ → 衣装
+gcRollOne=function(rate){rate=rate||GC_CFG.rate;let r=Math.random(),rar='SSR';for(const k of ['R','SR','SSR']){if(!rate[k])continue;r-=rate[k];if(r<0){rar=k;break;}}
+  let x=Math.random(),op=GC_ORDER[GC_ORDER.length-1];for(const m of GC_ORDER){x-=gcMemberW(m);if(x<0){op=m;break;}}
+  const pool=GC_CARDS.filter(c=>c.rar===rar&&c.op===op),c=pool[(Math.random()*pool.length)|0];return {id:c.id,rar,encore:rar==='SSR'&&Math.random()<GC_CFG.encore};};
+// 券・確定回数の消費、結果、Rの進捗、カード付与を1回の保存でまとめて記録（開封前）
+gcPull=function(n,kind){const g=SAVE.gacha,s=g.rs,ssr=kind==='ssr';if(GCH.busy||g.pending)return null;
+  if(ssr){if(!(s.stock>=1))return null;s.stock--;n=1;}else{if(g.tickets<n)return null;g.tickets-=n;}
+  const res=[];let rGot=0;
+  for(let i=0;i<n;i++){const fix=!ssr&&n===10&&i===9,r=gcRollOne(ssr?GC_CFG.rateSSR:fix?GC_CFG.rate10:GC_CFG.rate),own=g.cards[r.id]||(g.cards[r.id]={n:0,lb:0});
+    r.isNew=own.n===0&&!own.seen;own.n++;own.seen=1;r.oshi=g.oshi&&GC_BY[r.id].op===g.oshi;if(fix)r.fix=1;if(r.rar==='R')rGot++;res.push(r);}
+  const before=s.prog,sum=before+rGot,gain=Math.floor(sum/GC_CFG.rNeed);s.prog=sum%GC_CFG.rNeed;s.stock+=gain;s.total+=rGot;s.seq++;
+  g.pending={n,res,at:Date.now(),kind:ssr?'ssr':'normal',rGot,before,stockGain:gain,prog:s.prog,stock:s.stock,seq:s.seq};
+  try{msEval();}catch(e){}saveSave();return g.pending;};
+function gcDoPullSSR(){audioInit();const g=SAVE.gacha;if(GCH.busy||GCH.open)return;if(g.pending){gcShowResults(g.pending,true);return;}
+  if(!(g.rs.stock>=1)){gcToast(`Rをあと${GC_CFG.rNeed-g.rs.prog}枚獲得すると引けます`);sfx('warn');return;}const p=gcPull(1,'ssr');if(!p)return;renderGacha();gcStartOpen(p);}
+// ガチャタブ：R獲得の進捗とSSR確定ガチャ
+const _renderGacha18=renderGacha;
+renderGacha=function(){_renderGacha18.apply(this,arguments);const g=SAVE.gacha,s=g.rs,b=$('gcBody');
+  const t10=b.querySelector('.gcPull10 small');if(t10)t10.textContent='券10枚・SR以上1枚確定';
+  const row=document.createElement('div');row.className='gcSsrLine';
+  row.innerHTML=`<div class="gpProg"><span>R獲得 <b>${s.prog}</b>/${GC_CFG.rNeed}</span><i><u style="width:${s.prog/GC_CFG.rNeed*100}%"></u></i><small>50枚ごとにSSR確定1回</small></div>
+    <button class="gpSsrBtn ${s.stock>0?'on':''}" id="gpSsrBtn">SSR確定ガチャ<small>残り${s.stock}回</small></button>`;
+  b.querySelector('.gcBtns').before(row);$('gpSsrBtn').onclick=gcDoPullSSR;};
+// 結果画面：SSR確定ガチャの表示、確定枠、R獲得と確定回数の獲得
+const _gcShowResults18=gcShowResults;
+gcShowResults=function(p,restored){_gcShowResults18.apply(this,arguments);try{const mh=$('gcModal').querySelector('.gcMH'),mb=$('gcModal').querySelector('.gcMB');
+  if(p.kind==='ssr'&&mh)mh.innerHTML=`SSR確定ガチャの結果${restored?' <small>（前回の結果）</small>':''}`;
+  const ks=[...$('gcResGrid').children];p.res.forEach((r,i)=>{if(r.fix&&ks[i]){ks[i].classList.add('gpFix');ks[i].insertAdjacentHTML('beforeend','<span class="gpFixTag">SR以上確定</span>');}});
+  if(p.kind!=='ssr'&&p.rGot!=null){const d=document.createElement('div');d.className='gpResNote'+(p.stockGain?' gain':'');
+    d.innerHTML=p.stockGain?`<b>SSR確定ガチャ＋${p.stockGain}回！</b><span>R獲得 ${p.before}＋${p.rGot}枚 → ${p.prog}/${GC_CFG.rNeed}（残り${p.stock}回）</span>`
+      :`<span>R獲得 ＋${p.rGot}枚 → <b>${p.prog}</b>/${GC_CFG.rNeed}</span>`;mb.prepend(d);}}catch(e){}};
+// 提供割合：通常枠／10連の10枠目／SSR確定ガチャ
+let GP_RT='n';
+gcShowRates=function(){const o=SAVE.gacha.oshi,pct=v=>(Math.round(v*10000)/100).toFixed(2).replace(/\.?0+$/,'')+'％',T={n:GC_CFG.rate,t:GC_CFG.rate10,s:GC_CFG.rateSSR};
+  const tbl=R=>{let h=`<table class="gcTbl"><tr><th>レア</th><th>全体</th>${o?'<th>推し</th><th>推し以外(各)</th>':'<th>各メンバー</th>'}</tr>`;
+    for(const r of ['SSR','SR','R'])if(R[r])h+=`<tr><td>${gcRarTag(r)}</td><td>${pct(R[r])}</td>${o?`<td>${pct(R[r]*GC_CFG.oshiW)}</td><td>${pct(R[r]*GC_CFG.otherW)}</td>`:`<td>${pct(R[r]/7)}</td>`}</tr>`;return h+'</table>';};
+  const R=T[GP_RT];let h=`<div class="gcMH">提供割合</div><div class="gpRTabs">${[['n','通常枠'],['t','10連の10枠目'],['s','SSR確定']].map(([k,l])=>`<button data-k="${k}" class="${GP_RT===k?'on':''}">${l}</button>`).join('')}</div><div class="gcMB">
+    <p class="gcNote">${{n:'1回引く、および10連の1〜9枠目。',t:'10連の10枠目はSR以上が1枚確定します。',s:'R累計50枚ごとに1回分たまる確定ガチャ。ガチャ券は使いません。'}[GP_RT]}「レアリティ → メンバー → 衣装」の順に抽選します。${o?`推し：<b style="color:${MB[o].color}">${MB[o].name}</b>（22％、ほかの6人は各13％）`:'推し未設定：メンバー7人は均等'}</p>
+    <div class="gpRSum"><b>通常枠</b> R${pct(GC_CFG.rate.R)}・SR${pct(GC_CFG.rate.SR)}・SSR${pct(GC_CFG.rate.SSR)}　<b>10枠目</b> SR${pct(GC_CFG.rate10.SR)}・SSR${pct(GC_CFG.rate10.SSR)}</div>${tbl(R)}`;
+  for(const s of [...GC_SETS].reverse()){if(!R[s.rar])continue;const n=GC_SETS.filter(x=>x.rar===s.rar).length;h+=`<div class="gcRSet">${gcRarTag(s.rar)} ${s.label}</div><div class="gcRGrid">`;
+    for(const op of GC_ORDER){const c=GC_CARDS.find(c=>c.set===s.id&&c.op===op);if(!c)continue;h+=`<span${o===op?' class="osh"':''}>${MB[op].name}<b>${pct(R[s.rar]*gcMemberW(op)/n)}</b></span>`;}h+='</div>';}
+  h+='</div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>';const y=0;gcModal(h);
+  $('gcModal').querySelectorAll('.gpRTabs button').forEach(b=>b.onclick=()=>{if(GP_RT===b.dataset.k)return;GP_RT=b.dataset.k;sfx('tap');gcShowRates();});};
+(function(){const st=document.createElement('style');st.textContent=`
+.gcSsrLine{flex:none;display:flex;align-items:center;gap:8px;background:#fff;border:3px solid var(--ink);border-radius:12px;padding:5px 6px 5px 10px;box-shadow:0 3px 0 var(--ink)}
+.gpProg{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:900}.gpProg b{font-size:15px;color:#e0405a}
+.gpProg i{display:block;height:9px;border:2px solid var(--ink);border-radius:6px;background:#eee8f6;overflow:hidden}.gpProg u{display:block;height:100%;background:linear-gradient(90deg,#ffd23f,#ff9e2c)}
+.gpProg small{font-size:9.5px;color:var(--ink2);white-space:nowrap}
+.gpSsrBtn{flex:none;border:2.5px solid var(--ink);border-radius:11px;background:#eee8f6;color:var(--ink2);font-weight:900;font-size:13px;padding:5px 10px;display:flex;flex-direction:column;align-items:center;line-height:1.15;min-height:44px;justify-content:center}
+.gpSsrBtn small{font-size:10.5px}.gpSsrBtn.on{background:linear-gradient(135deg,#fff3b0,#ffd23f 45%,#ff9ec8);color:var(--ink);box-shadow:0 3px 0 var(--ink)}.gpSsrBtn.on small{color:#b01c38}
+.gpResNote{background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:6px 10px;margin-bottom:8px;text-align:center;font-size:12.5px;font-weight:800;display:flex;flex-direction:column;gap:2px}
+.gpResNote b{color:#e0405a}.gpResNote.gain{background:linear-gradient(135deg,#fff3b0,#ffe0f0);box-shadow:0 3px 0 var(--ink)}.gpResNote.gain b{font-size:15px}
+.gcK .gpFixTag{position:absolute;left:50%;top:-7px;transform:translateX(-50%);z-index:4;font-size:8px;font-weight:900;background:#8b5cf6;color:#fff;border:1.5px solid var(--ink);border-radius:999px;padding:0 4px;white-space:nowrap}
+.gpRTabs{display:flex;gap:5px;padding:8px 12px 0;flex:none}.gpRTabs button{flex:1;border:2.5px solid var(--ink);border-radius:10px 10px 0 0;background:#fff;font-weight:900;font-size:12.5px;padding:6px 0;color:var(--ink2)}.gpRTabs button.on{background:var(--ink);color:#fff}
+.gpRSum{font-size:11.5px;background:#fff6d6;border:2px solid var(--ink);border-radius:9px;padding:4px 8px;margin-bottom:8px;text-align:center}.gpRSum b{background:var(--ink);color:#fff;border-radius:5px;padding:0 4px;font-size:10px}
+`;document.head.appendChild(st);})();
+
+</script>
+<script>
+/* =========================================================
+   凸ごとのカード装飾・凸バッジ・合成成功の演出
+   レア度＝今の枠色、凸＝枠に重ねる装飾（宝石・光の縁・内枠・二重枠・彫り飾り・光の一周）
+   ========================================================= */
+// 角のドット彫り飾り（左上用。ほかの角は反転して使う）
+const LB_ENGRAVE=(()=>{const P=['XXXXXXXX','X.......','X.XX.X..','X.X.....','X.......','X.X.....','X.......','X.......'],R=[];
+  P.forEach((r,y)=>[...r].forEach((ch,x)=>{if(ch==='X')R.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);}));
+  return 'url("data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges">${R.join('')}</svg>`)+'")';})();
+gcCardEl=function(c,o){o=o||{};const el=document.createElement('div'),own=o.own||gcOwn(c.id),lb=o.back?0:Math.max(0,Math.min(GC_CFG.maxLB,own.lb|0));
+  el.className=`gcK r${c.rar} ${o.size||'m'} lb${lb}${lb?' lbon':''}`;el.style.setProperty('--mcol',MB[c.op].color);
+  if(o.back){el.classList.add('back');el.innerHTML='<div class="bk"></div>';return el;}
+  const tags=o.tags!==false;
+  el.innerHTML=`<div class="ph"><img alt=""><div class="fb"><b>${c.name}</b></div></div><div class="fr"><i class="sw"></i><i class="run"></i><i class="dbl"></i></div><i class="lbr"><i></i></i><i class="in"></i><i class="lbl"></i>`+
+    (c.rar==='SSR'?'<i class="rim"><i class="sw"></i></i><i class="crown"></i>':'')+'<i class="gm a"></i><i class="gm b"></i><i class="gm c"></i><i class="gm d"></i><i class="eg a"></i><i class="eg b"></i><i class="eg c"></i><i class="eg d"></i>'+
+    `<span class="bdg">${c.rar}</span>`+(o.cap!==false?`<div class="cap"><b>${o.size==='s'?gcFN(c.op):c.name}</b>${o.size==='s'?'':`<small>${c.label}</small>`}</div>`:'')+
+    (tags&&lb?`<span class="lbB">✦${lb}</span>`:'')+(tags&&o.count!==false&&own.n>1?`<span class="tg">×${own.n}</span>`:'')+(o.isNew?'<span class="nw">NEW</span>':'')+(o.oshi?'<span class="os">推</span>':'');
+  if(o.open&&lb)el.classList.add('lbOpen');
+  const im=el.querySelector('img');im.decoding='async';im.referrerPolicy='no-referrer';im.style.objectPosition=gcPos(c);im.onerror=()=>el.classList.add('fail');im.src=c.src;return el;};
+// カードの凸表示だけを切り替える（合成演出用）
+function lbSet(el,lb){el.className=el.className.replace(/\blb\d\b/,'lb'+lb).replace(/\s*\blbon\b/,'')+(lb?' lbon':'');}
+
+// ---------- 合成成功の演出 ----------
+gcFuseResult=function(tid,r){const t=GC_BY[tid];FZ2.m=null;if(!r){renderFuse();return;}if(gcOwn(tid).lb>=GC_CFG.maxLB)FZ2.mode='target';
+  const to=r.lb,from=r.ok?to-1:to,max=GC_CFG.maxLB;
+  gcModal(`<div class="gcMH">${r.ok?'凸成功！':'失敗…'}</div><div class="gcMB gcFR ${r.ok?'ok':'ng'}"><div class="gcFRk" id="gcFRk"><div class="lbFx" id="lbFx"></div></div>
+    <div class="lbStep" id="lbStep">${r.ok?`<b class="o">${from}凸</b><i>→</i><b class="n">${to}凸</b>`:`<b class="o">${to}凸</b>`}</div>
+    <div class="big">${r.ok?`凸 ${to} になりました`:`凸 ${to} のまま（素材は消費）`}</div><div class="lb">${'★'.repeat(to)}${'☆'.repeat(max-to)}</div>${r.ok&&to>=max?'<div class="lbMax">MAX！ 4凸の豪華枠になりました</div>':''}</div>
+    <div class="gcMF"><button class="btn small" id="gcFROk">OK</button></div>`);
+  const box=$('gcFRk'),k=gcCardEl(t,{size:'l',tags:false});box.appendChild(k);
+  $('gcFROk').onclick=()=>{clearTimeout(lbFx.tm);$('gcModal').classList.remove('on');$('gcModal').innerHTML='';renderFuse();};
+  if(r.ok)lbFx(box,k,from,to);};
+function lbFx(box,k,from,to){const fx=$('lbFx'),st=$('lbStep'),T=[];const at=(ms,f)=>T.push(setTimeout(()=>{if(document.body.contains(k))f();},ms));lbFx.tm=0;
+  lbSet(k,from);k.classList.add('lbPre');st.classList.add('pre');fx.style.setProperty('--oc',k.style.getPropertyValue('--mcol'));
+  // 1) 四隅に光が集まる
+  fx.innerHTML=['a','b','c','d'].map(p=>`<i class="orb ${p}"></i>`).join('');sfx('gcSparkle');
+  // 2) 段階が切り替わり、新しい枠が点灯
+  at(720,()=>{fx.insertAdjacentHTML('beforeend',['a','b','c','d'].map(p=>`<i class="pop ${p}"></i>`).join(''));lbSet(k,to);k.classList.remove('lbPre');k.classList.add('lbLight');st.classList.remove('pre');st.classList.add('go');sfx('lvup');});
+  if(to<GC_CFG.maxLB){at(1700,()=>k.classList.remove('lbLight'));return;}
+  // 3) 4凸：ドットの星が外へ弾け、光が枠を一周して締まる
+  at(950,()=>{let h='';for(let i=0;i<16;i++){const a=i/16*Math.PI*2+(i%2?.12:0),d=(i%2?92:118);h+=`<i class="star" style="--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d*1.15}px;--d:${(i%4)*40}ms"></i>`;}fx.insertAdjacentHTML('beforeend',h);sfx('star');});
+  at(1050,()=>{k.insertAdjacentHTML('beforeend','<i class="lbRun"><i></i></i>');});
+  at(2150,()=>{k.classList.remove('lbLight');k.classList.add('lbSnap');sfx('chord');box.classList.add('max');});
+  at(2900,()=>{k.classList.remove('lbSnap');const r=k.querySelector('.lbRun');if(r)r.remove();});
+  lbFx.tm=T[T.length-1];}
+
+(function(){const st=document.createElement('style');st.textContent=`
+/* 凸バッジと所持枚数 */
+.gcK .lbB{position:absolute;right:calc(var(--fw) + 2px);top:calc(var(--fw) + 2px);z-index:3;font-size:10px;font-weight:900;line-height:1;color:#fff;background:linear-gradient(135deg,var(--mcol),#3a1f5c 140%);border:1.5px solid #fff;border-radius:999px;padding:2px 5px 2px 4px;box-shadow:0 0 0 1px var(--ink);text-shadow:0 1px 0 rgba(0,0,0,.35)}
+.gcK.s .lbB{font-size:8px;padding:1px 3px;border-width:1px;right:calc(var(--fw) + 1px);top:calc(var(--fw) + 1px)}
+.gcK.l .lbB{font-size:13px;padding:3px 8px 3px 6px}
+.gcK .lbB~.tg{top:calc(var(--fw) + 18px)}.gcK.s .lbB~.tg{top:calc(var(--fw) + 13px)}
+.gcK .tg{font-size:8.5px}
+/* 0凸：レアリティの基本枠（宝石なし） */
+.gcK.lb0 .gm{display:none}
+.gcK .dbl,.gcK .lbr,.gcK .eg,.gcK .lbl{display:none;pointer-events:none}
+.gcK .lbl{position:absolute;inset:var(--fw);border-radius:calc(var(--r) * .55)}
+/* 宝石（メンバーカラー） */
+.gcK.lbon .gm.gm{display:block;width:calc(var(--fw) + 3px);height:calc(var(--fw) + 3px);transform:rotate(45deg);border-radius:1px;
+  background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(255,255,255,0) 48%,rgba(0,0,0,.32)),var(--mcol);box-shadow:0 0 0 1px var(--ink),inset 1px 1px 0 rgba(255,255,255,.85)}
+.gcK.lb1 .gm.c,.gcK.lb1 .gm.d{display:none}
+/* 1凸：細い光の縁取り */
+.gcK.lb1 .lbl{display:block;box-shadow:0 0 0 1px rgba(255,255,255,.95),0 0 3px 1px rgba(255,255,255,.55)}
+/* 2凸：内枠にメンバーカラー */
+.gcK.lb2 .lbl,.gcK.lb3 .lbl,.gcK.lb4 .lbl{display:block;box-shadow:0 0 0 1.5px var(--mcol),0 0 0 2.5px rgba(255,255,255,.9)}
+/* 3凸：立体の宝石と光沢のある二重枠 */
+.gcK.lb3 .gm.gm,.gcK.lb4 .gm.gm{width:calc(var(--fw) + 6px);height:calc(var(--fw) + 6px);margin:-1.5px;
+  background:radial-gradient(circle at 32% 30%,#fff 0 16%,rgba(255,255,255,0) 30%),linear-gradient(135deg,rgba(255,255,255,.75),rgba(255,255,255,0) 42%,rgba(0,0,0,.45)),var(--mcol);
+  box-shadow:0 0 0 1.5px var(--ink),1px 2px 0 rgba(20,8,40,.45),inset -1px -1px 0 rgba(0,0,0,.35),inset 1px 1px 0 rgba(255,255,255,.9)}
+.gcK.lb3 .dbl,.gcK.lb4 .dbl{display:block;position:absolute;inset:calc(var(--fw) * .3);border-radius:calc(var(--r) * .8);border:1px solid rgba(255,255,255,.95);box-shadow:0 0 0 1px rgba(40,16,70,.35),inset 0 0 0 1px rgba(40,16,70,.25)}
+.gcK.lb3 .fr::after,.gcK.lb4 .fr::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.75),rgba(255,255,255,0) 30%,rgba(255,255,255,0) 62%,rgba(255,255,255,.55) 78%,rgba(255,255,255,0) 90%)}
+/* 4凸：四隅のドット彫り飾りと、メンバーカラーの光が一周する枠 */
+.gcK.lb4 .eg{display:block;position:absolute;width:12px;height:12px;z-index:1;-webkit-mask:${LB_ENGRAVE} 0 0/100% 100% no-repeat;mask:${LB_ENGRAVE} 0 0/100% 100% no-repeat;background:linear-gradient(135deg,#fff 20%,#fff1b0 50%,var(--mcol));filter:drop-shadow(0 0 1px rgba(30,10,50,.95))}
+.gcK.lb4.m .eg{width:16px;height:16px}.gcK.lb4.l .eg{width:24px;height:24px}
+.gcK .eg.a{left:calc(var(--fw) + 1px);top:calc(var(--fw) + 1px)}.gcK .eg.b{right:calc(var(--fw) + 1px);top:calc(var(--fw) + 1px);transform:scaleX(-1)}.gcK .eg.c{left:calc(var(--fw) + 1px);bottom:calc(var(--fw) + 1px);transform:scaleY(-1)}.gcK .eg.d{right:calc(var(--fw) + 1px);bottom:calc(var(--fw) + 1px);transform:scale(-1,-1)}
+.gcK.lb4 .gm.gm{z-index:2}
+.gcK .lbr{position:absolute;inset:0;border-radius:var(--r);padding:var(--fw);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);overflow:hidden}
+.gcK.lb4 .lbr{display:block}
+.gcK .lbr>i{position:absolute;left:50%;top:50%;width:170%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(35deg);background:conic-gradient(transparent 0 285deg,var(--mcol) 315deg,#fff 333deg,var(--mcol) 345deg,transparent 360deg);opacity:.9}
+.gcK.l.lb4 .lbr>i{animation:gcSpin 4.5s linear infinite}
+.gcK.lb4{box-shadow:0 0 0 2px var(--ink),0 0 0 3.5px var(--mcol)}
+.gcK.lb4.s{box-shadow:0 0 0 1.5px var(--ink),0 0 0 3px var(--mcol)}
+/* 詳細を開いた瞬間の強い発光（凸1以上） */
+.gcK.lbOpen{animation:lbOpen 1.3s ease-out 1}
+.gcK.lbOpen.lb3,.gcK.lbOpen.lb4{animation-duration:1.7s}
+@keyframes lbOpen{0%{filter:brightness(1.55);box-shadow:0 0 0 2px var(--ink),0 0 26px 8px var(--mcol)}100%{filter:none}}
+/* 合成成功 */
+.gcFRk{position:relative}
+.lbFx{position:absolute;inset:-34px;pointer-events:none;z-index:6}
+.lbFx .orb{position:absolute;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle,#fff 0 30%,var(--oc,#ffe680) 55%,transparent 72%);animation:lbOrb .72s cubic-bezier(.5,0,.8,.4) forwards}
+.lbFx .orb.a{left:26px;top:26px;--fx:-46px;--fy:-40px}.lbFx .orb.b{right:26px;top:26px;--fx:46px;--fy:-40px}.lbFx .orb.c{left:26px;bottom:26px;--fx:-46px;--fy:40px}.lbFx .orb.d{right:26px;bottom:26px;--fx:46px;--fy:40px}
+@keyframes lbOrb{0%{transform:translate(var(--fx),var(--fy)) scale(.4);opacity:0}25%{opacity:1}100%{transform:none;opacity:1}}
+.lbFx .pop{position:absolute;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle,#fff 0 25%,rgba(255,240,170,.9) 40%,transparent 70%);animation:lbPop .5s ease-out forwards}
+.lbFx .pop.a{left:17px;top:17px}.lbFx .pop.b{right:17px;top:17px}.lbFx .pop.c{left:17px;bottom:17px}.lbFx .pop.d{right:17px;bottom:17px}
+@keyframes lbPop{0%{transform:scale(.3);opacity:1}100%{transform:scale(2.2);opacity:0}}
+.lbFx .star{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fff;box-shadow:4px 0 #ffe14d,-4px 0 #ffe14d,0 4px #ffe14d,0 -4px #ffe14d;animation:lbStar .9s cubic-bezier(.15,.7,.3,1) var(--d) both}
+@keyframes lbStar{0%{transform:translate(0,0) scale(.5);opacity:1}70%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1.1);opacity:0}}
+.gcK.lbPre{filter:brightness(.7) saturate(.8)}
+.gcK.lbLight{animation:lbLight .9s ease-out 1 forwards}
+@keyframes lbLight{0%{filter:brightness(2.2)}45%{filter:brightness(1.5);box-shadow:0 0 0 2px var(--ink),0 0 24px 7px var(--mcol)}100%{filter:brightness(1.15);box-shadow:0 0 0 2px var(--ink),0 0 14px 4px var(--mcol)}}
+.gcK .lbRun{position:absolute;inset:-2px;border-radius:calc(var(--r) + 2px);padding:calc(var(--fw) + 3px);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);overflow:hidden;z-index:5;pointer-events:none}
+.gcK .lbRun>i{position:absolute;left:50%;top:50%;width:170%;aspect-ratio:1;background:conic-gradient(transparent 0 270deg,var(--mcol) 315deg,#fff 350deg,transparent 360deg);animation:lbRun 1.1s ease-in-out 1 forwards}
+@keyframes lbRun{from{transform:translate(-50%,-50%) rotate(-90deg)}to{transform:translate(-50%,-50%) rotate(270deg)}}
+.gcK.lbSnap{animation:lbSnap .75s cubic-bezier(.3,1.6,.5,1) 1}
+@keyframes lbSnap{0%{transform:scale(1.08);filter:brightness(1.8);box-shadow:0 0 0 2px var(--ink),0 0 30px 10px var(--mcol)}100%{transform:none;filter:none}}
+.lbStep{display:flex;justify-content:center;align-items:center;gap:8px;font-weight:900;font-size:20px;margin:-2px 0 4px;min-height:28px}
+.lbStep b{border:2.5px solid var(--ink);border-radius:999px;padding:1px 12px;background:#fff}.lbStep i{font-style:normal;color:#e0405a}
+.lbStep.pre .n,.lbStep.pre i{opacity:0;transform:scale(.6)}.lbStep .n,.lbStep i{transition:.35s cubic-bezier(.3,1.6,.5,1)}
+.lbStep.go .o{opacity:.55}.lbStep.go .n{background:linear-gradient(135deg,#fff3b0,#ffd23f);transform:scale(1.12)}
+.gcFR.ok .big,.gcFR.ok .lb,.lbMax{animation:lbFade .4s ease-out .8s both}.lbMax{font-weight:900;color:#e0405a;font-size:13px;margin-top:4px}
+@keyframes lbFade{from{opacity:0;transform:translateY(6px)}}
 `;document.head.appendChild(st);})();
 
 </script>
