@@ -2617,8 +2617,8 @@ function drawSpoon(g,f){
   g.restore();g.globalAlpha=1;
 }
 function drawAttack(g,V){
-  for(const f of G.fx){if(f.k!=='pop'||!inV(V,f.x,f.y,40))continue;const p=f.t/f.dur,e=f.e;if(e.type==='boss')continue;
-    const E=ESPR[e.type][e.type==='penlight'||e.type==='balloon'?e.col:0],sc=E.s*(1-p*.5),w=E.img.width*sc,h=E.img.height*sc;
+  for(const f of G.fx){if(f.k!=='pop'||!inV(V,f.x,f.y,40))continue;const p=f.t/f.dur,e=f.e;if(e.type==='boss'||!ESPR[e.type])continue;
+    const E=ESPR[e.type][e.type==='penlight'||e.type==='balloon'?e.col:0]||ESPR[e.type][0];if(!E)continue;const sc=E.s*(1-p*.5),w=E.img.width*sc,h=E.img.height*sc;
     g.globalAlpha=1-p;g.drawImage(p<.3?E.white:E.img,f.x-w/2,f.y-h/2-p*10,w,h);g.globalAlpha=1;}
   for(const f of G.fx){if(f.k==='spoon')drawSpoon(g,f);
     if(f.k==='keys'){f.pts.forEach((pt,i)=>{const st=.05+i*.07,q=f.t-st;if(q<0)return;const nx=f.pts[Math.min(i+1,f.pts.length-1)],pv=f.pts[Math.max(i-1,0)],a=Math.atan2(nx.y-pv.y,nx.x-pv.x);
@@ -6845,6 +6845,109 @@ function lbFx(box,k,from,to){const fx=$('lbFx'),st=$('lbStep'),T=[];const at=(ms
 .gcFR.ok .big,.gcFR.ok .lb,.lbMax{animation:lbFade .4s ease-out .8s both}.lbMax{font-weight:900;color:#e0405a;font-size:13px;margin-top:4px}
 @keyframes lbFade{from{opacity:0;transform:translateY(6px)}}
 `;document.head.appendChild(st);})();
+
+</script>
+<script>
+/* =========================================================
+   戦闘バランス調整（v6 バランス見直し）
+   ・序盤の通常は入りやすく、ハードは最初の会場から別物に
+   ・ボスHPのLv連動を弱め、育成とLvアップの恩恵を残す
+   ・エンドレス後半は回復の効きを落とし、判断を厳しく
+   数値はすべて BAL にまとめる
+   ========================================================= */
+const BAL={
+  // 通常公演：会場ごとの接触ダメージ倍率（序盤ほど低い）／敵弾の速さ／湧きイベントの数
+  normal:{touch:{creato:.62,liquid:.7,cube:.82,pit:.9,hatch:.95,hibiya:.9},
+          bullet:{creato:.85,liquid:.9,cube:.95},
+          event:{creato:.6,liquid:.7,cube:.8,pit:.9},
+          bossCd:{creato:.25,liquid:.22,cube:.15,pit:.1,hatch:.05}},   // ボスの攻撃の待ち時間を長く（序盤ほど）
+  // ハード公演：序盤の手加減を外し、接触・移動・弾・ボスの手数で差を出す
+  hard:{touch:1.3,move:1.08,bullet:1.12,event:1.3,bossCd:1.35,hit:1.3,xp:.85,bossHp:1.35,earlyKeep:.4,
+        spawn:{creato:1.35,liquid:1.3,cube:1.22}},
+  firstLvNeed:.65,
+  opening:{creato:[[4,6],[13,6]],liquid:[[4,6],[13,6]],cube:[[5,6]]},   // 通常：序盤の小さな湧き（最初のLvアップを早めに）                 // 最初のキャラLvアップに必要な経験値（全モード）
+  bossHp:{base:630,perLv:8},       // ボスHP＝(base＋perLv×Lv)×会場倍率（旧：520＋18×Lv）
+  // エンドレス：12分・20分以降の回復の効きと、接触ダメージの上がり方
+  endless:{heal:[[720,.7],[1200,.5]],touchEsc:.6},
+  // 7人の能力
+  member:{karen:{maxHp:112},noel:{maxHp:118},ruka:{magnet:66},
+    mana:{apDmg:5.1,maxHp:128,magnet:70,apCd:.78}},   // まなふぃ：足の速さと必殺の重さは残し、ほかを少し控えめに
+  normalAtk:{mana:{dmg:1.08},karen:{dmg:1.6,creamDmg:1.5},suzuka:{dmg:1.45},ruka:{dmg:1.3,echoDmg:.75},noel:{dmg:2.2,cd:.8,w:26}},
+  special:{karen:{dropDmg:5.4,endDmg:3.75}},     // かれん：回せる必殺の1回ごとの手応え
+  amaneBoss:{side:.6,back:.75},    // 天音：ボスへの左右の三日月・戻りの三日月の倍率
+  noelAssist:.8,                   // ノエル：移動中は向きの±0.8rad以内の機材へ照準を寄せる（立ち止まると近くの機材を狙う。向きは変えない）
+  sukusuku:[0,.05,.07,.10,.11,.12],
+  manaOnigiri:7,                   // 炊飯器の回復おにぎり（旧10）。エンドレスで回復が回り続けないように
+  // 東京ドーム・国立競技場：道中の湧きを抑え、ボス戦を難しさの中心に（ハードは従来の強さを維持）
+  venue:{dome:{spawn:1.08,hp:1.22},kokuritsu:{spawn:.98,hp:1.12}},
+  k7gate:{normal:1.0,hard:.6,last:{normal:.35,hard:.2}},
+  ringN:{kokuritsu:.72,dome:.85},   // 通常：周りを囲む波の数（道中）
+};
+// ---------- データの書き換え ----------
+DATA.BOSS_HP.base=BAL.bossHp.base;DATA.BOSS_HP.perLv=BAL.bossHp.perLv;
+for(const id in BAL.member)Object.assign(DATA.MEMBER_BASE[id],BAL.member[id]);
+for(const id in BAL.normalAtk)Object.assign(P_NORMAL[id],BAL.normalAtk[id]);
+for(const id in BAL.special)Object.assign(P_SPECIAL[id],BAL.special[id]);
+for(const id in BAL.hard.spawn)if(HARD[id])HARD[id].sp=BAL.hard.spawn[id];
+for(const id in HARD){const H=HARD[id];H.bossHp=(H.bossHp||1.2)*BAL.hard.bossHp/1.2;}
+BAL.sukusuku.forEach((v,i)=>{SUKU_CUT14[i]=v;});
+{const ck=SK.mana.find(x=>x.id==='cooker');if(ck)ck.P.forEach(p=>{if(p.onigiri)p.onigiri=BAL.manaOnigiri;});}
+for(const id in BAL.venue){const v=VI[id],H=HARD[id];if(!v)continue;const hp0=v.hp,sp0=v.spawn;Object.assign(v,BAL.venue[id]);if(H){H.hp=(H.hp||1.2)*hp0/v.hp;H.sp=(H.sp||1.15)*sp0/v.spawn;}}
+if(TUNE.kokuritsu&&TUNE.kokuritsu.early)Object.assign(TUNE.kokuritsu.early,{t:60,xp:1.25});
+if(TUNE.creato&&TUNE.creato.early)TUNE.creato.early.xp=1.8;if(TUNE.liquid&&TUNE.liquid.early)TUNE.liquid.early.xp=1.6;
+// ---------- 公演開始 ----------
+const _newGame19=newGame;
+newGame=function(){const r=_newGame19.apply(this,arguments);try{if(G&&G.lv===1)G.need=Math.max(6,Math.round(G.need*BAL.firstLvNeed));
+  const rn=!G.hard&&BAL.ringN[balVid()];if(rn&&G.venue.plan){const sc=p=>p&&p.m==='ring'&&p.n?Object.assign({},p,{n:Math.round(p.n*rn)}):p;G.venue.plan=G.venue.plan.map(p=>p.m==='combo'?Object.assign({},p,{a:sc(p.a),b:sc(p.b)}):sc(p));}
+  const op=!G.hard&&BAL.opening[balVid()];if(op&&G.events){G.events=G.events.concat(op.map(([t,n])=>[t,'side',n])).sort((p,q)=>p[0]-q[0]);G.evI=0;}}catch(e){console.warn(e);}return r;};
+const balVid=()=>G&&G.venue?(G.venue.base||G.venue).id:'';
+// ---------- 機材：接触ダメージ・移動速度・序盤の手加減 ----------
+const _spawn19=spawn;
+spawn=function(type,x,y){const e=_spawn19.apply(this,arguments);if(!e||!G||type==='boss')return e;const v=G.venue,T=(v&&v.tune)||{},vid=balVid();
+  const t0=T.touch||1;
+  if(G.hard){e.dmg*=BAL.hard.touch/t0;e.spd*=BAL.hard.move;if(e.xp){const x2=e.xp*BAL.hard.xp;e.xp=Math.floor(x2)+(Math.random()<x2%1?1:0);}
+    if(T.early&&G.time<T.early.t&&T.early.hp<1){const keep=1-(1-T.early.hp)*BAL.hard.earlyKeep;e.hp*=keep/T.early.hp;e.mhp=e.hp;}}
+  else if(BAL.normal.touch[vid]!=null)e.dmg*=BAL.normal.touch[vid]/t0;
+  if(v&&v.rush==='endless'&&G.esc>1)e.dmg*=1+(G.esc-1)*BAL.endless.touchEsc;
+  return e;};
+// ---------- 湧きイベントの数 ----------
+const _doEvent19=doEvent;
+doEvent=function(k,n){if(n&&(k==='ring'||k==='two'||k==='side')&&G){const m=G.hard?BAL.hard.event:(BAL.normal.event[balVid()]||1);n=Math.max(4,Math.round(n*m));}return _doEvent19.call(this,k,n);};
+// ---------- 毎フレーム：敵弾の速さ・ハードのボスの手数・エンドレスの回復 ----------
+const _simulate19=simulate;
+simulate=function(rdt){const hp0=G?G.hp:0;const r=_simulate19.apply(this,arguments);if(!G||screen!=='play')return r;
+  const bm=G.hard?BAL.hard.bullet:(BAL.normal.bullet[balVid()]||1);
+  if(bm!==1)for(const b of G.eb){if(b._bal)continue;b._bal=1;if(b.vx!=null){b.vx*=bm;b.vy*=bm;}if(b.spd)b.spd*=bm;}
+  const bc=G.hard?BAL.hard.bossCd-1:-(BAL.normal.bossCd[balVid()]||0);if(bc)for(const b of G.enemies){if(b.type==='boss'&&!b.dead&&b.cd>0)b.cd-=rdt*bc;}
+  if(G.venue.rush==='endless'&&G.hp>hp0){let m=1;for(const [t,k] of BAL.endless.heal)if(G.time>=t)m=k;if(m<1)G.hp=hp0+(G.hp-hp0)*m;}
+  return r;};
+// ---------- 天音：ボスへの三日月の多段ヒットを整理 ----------
+const _nh19=nh;
+nh=function(e,amt,atk){if(G&&G.op==='amane'&&e&&e.type==='boss'&&atk&&atk.hit instanceof Set&&'back' in atk){if(!atk.main)amt*=BAL.amaneBoss.side;if(atk.back)amt*=BAL.amaneBoss.back;}return _nh19.call(this,e,amt,atk);};
+// ---------- ノエル：向いている方向は保ったまま、近い角度の機材へ少し寄せる ----------
+WEAPON.noel=function(dt){const P=G.S.N,L=WL();G.nT-=dt;if(G.nT>0)return;G.nT=P.cd*cdMul();
+  let a=Math.atan2(G.hy,G.hx);const rng=P.dist*L.s*1.05,lim=BAL.noelAssist;let best=null,bd=1e9;
+  for(const e of G.enemies){if(e.dead||e.isProxy)continue;const dx=e.x-G.px,dy=e.y-G.py,d=Math.hypot(dx,dy);if(d>rng+e.r)continue;const da=Math.abs(angDiff(Math.atan2(dy,dx),a));if((!G.moving||da<=lim)&&d<bd){bd=d;best=Math.atan2(dy,dx);}}
+  const bs=G.boss&&!G.boss.dead&&!G.boss.inv?G.boss:null;if(bs){const dx=bs.x-G.px,dy=bs.y-G.py,d=Math.hypot(dx,dy),ba=Math.atan2(dy,dx);if(d<rng+bs.r&&(!G.moving||Math.abs(angDiff(ba,a))<=lim*1.4))best=ba;}
+  if(best!=null)a=best;G.nShotN=(G.nShotN||0)+1;G.megaT=.18;
+  fireNote(G.px+Math.cos(a)*16,G.py-16+Math.sin(a)*10,a,{kind:'megaT',src:'normal',dmg:P.dmg*pw()*L.d,r:P.w*L.s*.5,spd:470,max:P.dist*L.s,b:0,col:MB.noel.color,a,open:true,shotN:G.nShotN});sfx('mega');};
+// ---------- 国立競技場：大技の開始をずらし、重なっても避ける動きに意味を残す ----------
+canAttack=(function(prev){return function(e){if(!e||!e.k7)return prev(e);const live=k7Live(),hard=G.hard?'hard':'normal';
+  if(live.length<=3){if(G.clock<(G.k7last||0))return false;G.k7last=G.clock+BAL.k7gate.last[hard];return true;}
+  const busy=live.filter(b=>b!==e&&ATK_ST.includes(b.st)).length;if(busy>=2)return false;if(G.clock<(G.k7gate||0))return false;G.k7gate=G.clock+BAL.k7gate[hard];return true;};})(canAttack);
+// ---------- クラウンブレイク：追撃の上限（ボス最大HPの割合）。能力詳細も同じ数値から表示 ----------
+(function(){const F=DK_CFG.fx['fz-standard'];if(!F)return;F.p[0].cap=BAL.crownCap=.25;
+  F.t[0]=p=>`ボスの波ごとに最も近いボス1体に王冠。${p.dur}秒以内に通常攻撃${p.hits}回命中で、蓄積した実ダメージの${pc(p.k)}で追撃（ボス最大HPの${pc(p.cap)}まで）`;
+  const cur0=F.cur;F.cur=p=>{const r=cur0(p);r[1][1]=r[1][1].replace('で追撃',`で追撃（上限：ボス最大HPの${pc(p.cap)}）`);return r;};
+  const _cb=dkCrownBreak;dkCrownBreak=function(C){const f=dkF('fz-standard');if(f&&f.p.cap&&C&&C.boss&&C.k>0)C.acc=Math.min(C.acc,(C.boss.mhp||C.boss.hp)*f.p.cap/C.k);return _cb.apply(this,arguments);};})();
+// ---------- ハード：ボスの技・敵弾・ギミックからの被ダメージ（機材への接触は上の倍率） ----------
+const _hurt19=hurt;hurt=function(d,src){if(G&&G.hard&&(typeof src==='string'||!src))d*=BAL.hard.hit;return _hurt19.call(this,d,src);};
+// ---------- 共通アイテム：突出したものと体感しづらいもの ----------
+BAL.items={c_pouch:{dmg:.85},shamoji:{r:1.3,dmg:1.3},mirror:{iv:.75}};
+(function(){const I=BAL.items;
+  if(ITI.c_pouch)ITI.c_pouch.P.forEach(p=>{p.dmg=+(p.dmg*I.c_pouch.dmg).toFixed(3);});
+  if(ITI.shamoji)ITI.shamoji.P.forEach(p=>{p.r=Math.round(p.r*I.shamoji.r);p.dmg=+(p.dmg*I.shamoji.dmg).toFixed(3);});
+  if(ITI.mirror){ITI.mirror.P.forEach(p=>{p.iv=+(p.iv*I.mirror.iv).toFixed(2);});ITI.mirror.desc=ITI.mirror.desc.replace(/6秒ごとに/,`${ITI.mirror.P[0].iv}秒ごとに`);}})();
 
 </script>
 </body></html>
