@@ -1163,7 +1163,7 @@ function updEnemies(dt){
   for(const e of E){
     if(e.dead)continue;e.t+=dt;e.flash-=dt;
     const dx=px-e.x,dy=py-e.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
-    let sp=e.spd*(e.buff?1.65:1)*(e.cdSlow>G.clock?.75:1);if(e.mark>0)e.mark-=dt;
+    let sp=e.spd*(e.buff?1.65:1)*(e.cdSlow>G.clock?1-(e.cdSlowK||0):1);if(e.mark>0)e.mark-=dt;
     for(const z of SZ){if((e.x-z.x)**2+(e.y-z.y)**2<(z.r+e.r)**2){sp*=.45;break;}}
     e.vx=ux*sp;e.vy=uy*sp;
     switch(e.type){
@@ -6062,6 +6062,7 @@ function gcEndOpen(){const A=GCH.open;if(!A)return;GCH.open=null;$('gcOpen').cla
 /* =========================================================
    カードの能力と出撃前の編成（初回試遊用の数値は DK_CFG に集約）
    ========================================================= */
+const pc=v=>(Math.round(v*1000)/10)+'%',pt=v=>Math.round(v*100);
 const DK_CFG={
   // カードのメンバー → 基礎ステータス補正（％、R/SR/SSRの0凸）
   base:{amane:{apDmg:[3,4.5,6]},karen:{spCharge:[4,6,8]},yui:{maxHp:[2,3,4],apDmg:[2,3,4]},suzuka:{maxHp:[4,6,8]},ruka:{apCd:[2.5,3.5,4.5]},mana:{speed:[3,4.5,6]},noel:{magnet:[5,7.5,10]}},
@@ -6069,23 +6070,40 @@ const DK_CFG={
   statLabel:{maxHp:'最大HP',apDmg:'アピール力',apCd:'通常攻撃間隔',speed:'移動速度',magnet:'回収半径',spCharge:'必殺ゲージ獲得量'},
   statOrder:['maxHp','apDmg','apCd','speed','magnet','spCharge'],
   // 衣装の特殊効果（凸0〜3で累積、m4は4凸カードをメインに置いたとき）
+  // t[凸] = その凸で増える内容（p:その凸までの値, q:ひとつ前の凸の値）, t4 = 4凸メイン限定, cur = 現在の凸の条件・数値・回数
   fx:{
    'fz-2022-sep':{name:'受け流し',p:[{ready:12,cut:.30,push:0},{push:70},{cut:.35},{ready:10,push:90}],m4:{spd:.12,dur:3},
-     t:['12秒間ノーダメージでいると、次の被弾を30%軽減','軽減発動時、半径70pxの雑魚を押し返す','軽減率30%→35%','準備の無被弾時間12秒→10秒、押し返し半径70px→90px'],t4:'軽減発動後、3秒間移動速度＋12%'},
+     t:[p=>`${p.ready}秒間ノーダメージでいると、次の被弾を${pc(p.cut)}軽減`,p=>`軽減発動時、半径${p.push}pxの雑魚を押し返す`,(p,q)=>`軽減率${pc(q.cut)}→${pc(p.cut)}`,(p,q)=>`準備の無被弾時間${q.ready}秒→${p.ready}秒、押し返し半径${q.push}px→${p.push}px`],
+     t4:m=>`軽減発動後、${m.dur}秒間 移動速度＋${pc(m.spd)}`,
+     cur:p=>[['発動条件',`${p.ready}秒間ノーダメージ`],['効果',`次の被弾ダメージ−${pc(p.cut)}`+(p.push?`／半径${p.push}pxの雑魚を押し返す`:'')],['回数',`条件を満たすたびに何度でも（被弾で準備やり直し）`]]},
    'fz-2023-floral':{name:'花道ダッシュ',p:[{need:20,spd:.10,dur:3,cd:8,mag:0},{mag:.25},{need:18},{dur:4,spd:.14}],m4:{pull:220},
-     t:['ハートを20個拾うと3秒間移動速度＋10%（間隔は最低8秒）','加速中はハート回収半径＋25%','必要なハート20個→18個','持続3秒→4秒、移動速度＋10%→＋14%'],t4:'加速終了時に半径220pxのハートを引き寄せる'},
-   'fz-2023-organza':{name:'リボンの輪',p:[{need:8,r:95,k:.7,cd:6,slow:0},{slow:1.5},{r:115},{need:6}],m4:{delay:.4,r:150,k:.5},
-     t:['通常攻撃8回で半径95pxの輪（威力70%）。間隔は最低6秒','輪が当たった雑魚の移動速度を1.5秒間−25%','輪の半径95px→115px','必要な通常攻撃8回→6回'],t4:'0.4秒後に半径150px・威力50%の二重目の輪'},
+     t:[p=>`ハートを${p.need}個拾うと${p.dur}秒間 移動速度＋${pc(p.spd)}（間隔は最低${p.cd}秒）`,p=>`加速中はハート回収半径＋${pc(p.mag)}`,(p,q)=>`必要なハート${q.need}個→${p.need}個`,(p,q)=>`持続${q.dur}秒→${p.dur}秒、移動速度＋${pc(q.spd)}→＋${pc(p.spd)}`],
+     t4:m=>`加速終了時に半径${m.pull}pxのハートを引き寄せる`,
+     cur:p=>[['発動条件',`ハートを${p.need}個回収`],['効果',`${p.dur}秒間 移動速度＋${pc(p.spd)}`+(p.mag?`／ハート回収半径＋${pc(p.mag)}`:'')],['回数',`何度でも（最低${p.cd}秒間隔）`]]},
+   'fz-2023-organza':{name:'リボンの輪',p:[{need:8,r:95,k:.7,cd:6,slow:0,slowK:.25},{slow:1.5},{r:115},{need:6}],m4:{delay:.4,r:150,k:.5},
+     t:[p=>`通常攻撃${p.need}回で半径${p.r}pxの輪（威力${pc(p.k)}）。間隔は最低${p.cd}秒`,p=>`輪が当たった雑魚の移動速度を${p.slow}秒間−${pc(p.slowK)}`,(p,q)=>`輪の半径${q.r}px→${p.r}px`,(p,q)=>`必要な通常攻撃${q.need}回→${p.need}回`],
+     t4:m=>`${m.delay}秒後に半径${m.r}px・威力${pc(m.k)}の二重目の輪`,
+     cur:p=>[['発動条件',`通常攻撃を${p.need}回発動（多段攻撃も1回）`],['効果',`半径${p.r}pxの輪・威力${pc(p.k)}（1つの輪で各敵1回）`+(p.slow?`／当たった雑魚の移動速度を${p.slow}秒間−${pc(p.slowK)}`:'')],['回数',`何度でも（最低${p.cd}秒間隔）`]]},
    'fz-2022-debut':{name:'はじめの一歩',p:[{sp:.15,buffT:0,buffK:0},{buffT:5,buffK:.12},{sp:.20},{buffT:7,buffK:.15}],m4:{extra:1},
-     t:['最初のキャラLvアップで必殺ゲージ＋15','最初の必殺終了後、5秒間通常攻撃の威力＋12%','必殺ゲージ＋15→＋20','通常攻撃強化5秒→7秒、威力＋12%→＋15%'],t4:'最初のキャラLvアップでスキル候補が1枠増える'},
-   'fz-2024-nk':{name:'星座のステージ',p:[{r:125,dur:5,max:5,big:1},{big:1.5},{r:145},{dur:7,max:7}],m4:{at:3,k:2},
-     t:['必殺終了地点に半径125pxの星座（5秒）。範囲内の敵に通常攻撃が当たると威力100%の星（1体1秒間隔・最大5発）','大型敵・ボスへの星の威力150%','星座の半径125px→145px','持続5秒→7秒、最大5発→7発'],t4:'星が3発落ちると星座の中心から威力200%の範囲攻撃'},
+     t:[p=>`最初のキャラLvアップで必殺ゲージ＋${pt(p.sp)}`,p=>`最初の必殺終了後、${p.buffT}秒間 通常攻撃の威力＋${pc(p.buffK)}`,(p,q)=>`必殺ゲージ＋${pt(q.sp)}→＋${pt(p.sp)}`,(p,q)=>`通常攻撃強化${q.buffT}秒→${p.buffT}秒、威力＋${pc(q.buffK)}→＋${pc(p.buffK)}`],
+     t4:m=>`最初のキャラLvアップでスキル候補が${m.extra}枠増える`,
+     cur:p=>[['発動条件','最初のキャラLvアップ'+(p.buffT?'／最初の必殺終了時':'')],['効果',`必殺ゲージ＋${pt(p.sp)}`+(p.buffT?`／${p.buffT}秒間 通常攻撃の威力＋${pc(p.buffK)}`:'')],['回数','1公演1回ずつ']]},
+   'fz-2024-nk':{name:'星座のステージ',p:[{r:125,dur:5,max:5,k:1,big:1,gap:1},{big:1.5},{r:145},{dur:7,max:7}],m4:{at:3,k:2},
+     t:[p=>`必殺終了地点に半径${p.r}pxの星座（${p.dur}秒）。範囲内の敵に通常攻撃が当たると威力${pc(p.k)}の星（1体${p.gap}秒間隔・最大${p.max}発）`,p=>`大型敵・ボスへの星の威力${pc(p.big)}`,(p,q)=>`星座の半径${q.r}px→${p.r}px`,(p,q)=>`持続${q.dur}秒→${p.dur}秒、最大${q.max}発→${p.max}発`],
+     t4:m=>`星が${m.at}発落ちると星座の中心から威力${pc(m.k)}の範囲攻撃（星座1つに1回）`,
+     cur:p=>[['発動条件',`必殺終了時、その地点に半径${p.r}pxの星座（${p.dur}秒）`],['効果',`範囲内の敵に通常攻撃が当たると星が落ちる：威力${pc(p.k)}`+(p.big!==1?`（大型敵・ボスは${pc(p.big)}）`:'')],['回数',`星座1つにつき最大${p.max}発（同じ敵には${p.gap}秒に1発）`]]},
    'fz-2025-magic':{name:'マジックリロール',p:[{rr:1,keep:false,fresh:false},{keep:true},{rr:2},{fresh:true}],m4:{chest:1},
-     t:['キャラLvアップの候補を1公演1回引き直せる','候補を1つ残して、ほかを引き直せる','引き直し1回→2回','入れ替えた候補は直後の引き直しに出にくくなる'],t4:'宝箱の強化候補も1公演1回引き直せる'},
-   'fz-2025-butterfly':{name:'バタフライリバイブ',p:[{hp:.25,inv:1.5,push:0,spd:0},{push:130},{hp:.35},{inv:2.5,spd:.18}],m4:{sp:.25,ap:.20,dur:6},
-     t:['致死ダメージ時にHP25%で復帰し1.5秒無敵（1公演1回）','復帰時に半径130pxの雑魚を押し返す','復帰HP25%→35%','無敵1.5秒→2.5秒、復帰後5秒間移動速度＋18%'],t4:'復帰時に必殺ゲージ＋25、6秒間アピール力＋20%'},
+     t:[p=>`キャラLvアップの候補を1公演${p.rr}回引き直せる`,p=>'候補を1つ残して、ほかを引き直せる',(p,q)=>`引き直し${q.rr}回→${p.rr}回`,p=>'入れ替えた候補は、代わりが十分あれば直後の引き直しに出ない'],
+     t4:m=>`宝箱の強化候補も1公演${m.chest}回引き直せる（キャラLvアップとは別枠）`,
+     cur:p=>[['発動条件','キャラLvアップの候補画面で「マジックリロール」を押す'],['効果',(p.keep?'候補を1つ「残す」にして、ほかを引き直す':'候補をすべて引き直す')+(p.fresh?'／入れ替えた候補は直後に出ない':'')],['回数',`1公演${p.rr}回`]]},
+   'fz-2025-butterfly':{name:'バタフライリバイブ',p:[{hp:.25,inv:1.5,push:0,spd:0,spdT:5},{push:130},{hp:.35},{inv:2.5,spd:.18}],m4:{sp:.25,ap:.20,dur:6},
+     t:[p=>`致死ダメージ時にHP${pc(p.hp)}で復帰し${p.inv}秒無敵（1公演1回）`,p=>`復帰時に半径${p.push}pxの雑魚を押し返す`,(p,q)=>`復帰HP${pc(q.hp)}→${pc(p.hp)}`,(p,q)=>`無敵${q.inv}秒→${p.inv}秒、復帰後${p.spdT}秒間 移動速度＋${pc(p.spd)}`],
+     t4:m=>`復帰時に必殺ゲージ＋${pt(m.sp)}、${m.dur}秒間 アピール力＋${pc(m.ap)}`,
+     cur:p=>[['発動条件','致死ダメージを受けたとき'],['効果',`HP${pc(p.hp)}で復帰・${p.inv}秒無敵`+(p.push?`／半径${p.push}pxの雑魚を押し返す`:'')+(p.spd?`／${p.spdT}秒間 移動速度＋${pc(p.spd)}`:'')],['回数','1出撃1回（エンドレスも1回）']]},
    'fz-standard':{name:'クラウンブレイク',p:[{dur:10,hits:6,k:.7,vuln:0,vulnT:6},{vuln:.12},{dur:14},{k:1,vuln:.18}],m4:{sp:.20,r:180,k:.5},
-     t:['ボスの波ごとに最も近いボス1体に王冠。10秒以内に通常攻撃6回命中で、蓄積した実ダメージの70%で追撃','王冠を割ったボスは6秒間通常攻撃の被ダメージ＋12%','王冠の有効時間10秒→14秒','追撃70%→100%、被ダメージ増加＋12%→＋18%'],t4:'王冠を割ると必殺ゲージ＋20、周囲180pxの雑魚にも追撃の50%'},
+     t:[p=>`ボスの波ごとに最も近いボス1体に王冠。${p.dur}秒以内に通常攻撃${p.hits}回命中で、蓄積した実ダメージの${pc(p.k)}で追撃`,p=>`王冠を割ったボスは${p.vulnT}秒間 通常攻撃の被ダメージ＋${pc(p.vuln)}`,(p,q)=>`王冠の有効時間${q.dur}秒→${p.dur}秒`,(p,q)=>`追撃${pc(q.k)}→${pc(p.k)}、被ダメージ増加＋${pc(q.vuln)}→＋${pc(p.vuln)}`],
+     t4:m=>`王冠を割ると必殺ゲージ＋${pt(m.sp)}、周囲${m.r}pxの雑魚にも追撃の${pc(m.k)}`,
+     cur:p=>[['発動条件',`ボスの波ごとに最も近いボス1体に王冠。${p.dur}秒以内に通常攻撃を${p.hits}回命中（1回の発動で1回まで）`],['効果',`その間の通常攻撃の実ダメージ合計×${pc(p.k)}で追撃`+(p.vuln?`／割ったボスは${p.vulnT}秒間 通常攻撃の被ダメージ＋${pc(p.vuln)}`:'')],['回数','ボスの波ごとに1回']]},
   }};
 
 // ---------- 編成のセーブ ----------
@@ -6098,13 +6116,16 @@ const dkDeck=(op,i)=>{const d=SAVE.decks[op];return d.list[i==null?d.cur:i];};
 const _gcFuse16=gcFuse;gcFuse=function(){const r=_gcFuse16.apply(this,arguments);dkFix();saveSave();return r;};
 
 // ---------- 補正と特殊効果の計算 ----------
-function dkCardBonus(id){const c=GC_BY[id],o=gcOwn(id),B=DK_CFG.base[c.op],ri=DK_CFG.rarIdx[c.rar],m=DK_CFG.lbMul[Math.min(4,o.lb)],r={};for(const k in B)r[k]=B[k][ri]*m;return r;}
+function dkCardBonus(id,lb){const c=GC_BY[id],B=DK_CFG.base[c.op],ri=DK_CFG.rarIdx[c.rar],m=DK_CFG.lbMul[Math.min(4,lb==null?gcOwn(id).lb:lb)],r={};for(const k in B)r[k]=B[k][ri]*m;return r;}
 function dkCompute(slots){const bonus={};for(const k of DK_CFG.statOrder)bonus[k]=0;const best={};
   slots.forEach((id,i)=>{if(!id||!GC_BY[id]||gcOwn(id).n<1)return;const b=dkCardBonus(id);for(const k in b)bonus[k]+=b[k];const c=GC_BY[id],lb=gcOwn(id).lb,cur=best[c.set];
     if(!cur||lb>cur.lb||(lb===cur.lb&&i===0&&cur.slot!==0))best[c.set]={id,lb,slot:i};});
   const fx={};for(const set in best){const b=best[set],F=DK_CFG.fx[set];if(!F)continue;const p=Object.assign({},...F.p.slice(0,Math.min(3,b.lb)+1));fx[set]={set,id:b.id,lb:b.lb,main4:b.lb>=4&&b.slot===0,p,m4:F.m4,name:F.name};}
   for(const k in bonus)bonus[k]=Math.round(bonus[k]*100)/100;return {bonus,fx};}
-function dkFxLines(f){const F=DK_CFG.fx[f.set],L=F.t.slice(0,Math.min(3,f.lb)+1).map((t,i)=>({t,lv:i}));return L;}
+function dkP(set,lb){const F=DK_CFG.fx[set];return Object.assign({},...F.p.slice(0,Math.min(3,Math.max(0,lb))+1));}
+function dkLine(set,lv){const F=DK_CFG.fx[set];return lv>=4?F.t4(F.m4,dkP(set,3)):F.t[lv](dkP(set,lv),dkP(set,lv-1));}
+function dkT4(set){return dkLine(set,4);}
+function dkFxLines(f){const L=[];for(let i=0;i<=Math.min(3,f.lb);i++)L.push({t:dkLine(f.set,i),lv:i});return L;}
 
 // ---------- 出撃時に編成を確定して反映 ----------
 const _newGame16=newGame;
@@ -6127,7 +6148,7 @@ hurt=function(dmg,src){if(!G||!G.dk)return _hurt16(dmg,src);const D=G.dk,hp0=G.h
 function dkPushOut(x,y,R,kb){for(const e of G.enemies){if(e.dead||e.type==='boss'||!isSmall(e))continue;const dx=e.x-x,dy=e.y-y;if(dx*dx+dy*dy<R*R)push(e,dx||1,dy,kb);}G.fx.push({k:'ring',x,y,r0:10,r1:R,t:0,dur:.3,col:'#ffffff',w:6});}
 const _gameOver16=gameOver;
 gameOver=function(){const f=dkF('fz-2025-butterfly');if(f&&!G.dk.revived&&!G.cleared){const D=G.dk,p=f.p;D.revived=true;D.revivedNow=true;G.hp=Math.max(1,G.S.maxHp*p.hp);G.iframe=p.inv;G.stat.revive=1;
-    if(p.push)dkPushOut(G.px,G.py,p.push,760);if(p.spd)dkBuff('bfSpd','speed',p.spd,5);if(f.main4){addSp(f.m4.sp);dkBuff('bfAp','apDmg',f.m4.ap,f.m4.dur);}
+    if(p.push)dkPushOut(G.px,G.py,p.push,760);if(p.spd)dkBuff('bfSpd','speed',p.spd,p.spdT);if(f.main4){addSp(f.m4.sp);dkBuff('bfAp','apDmg',f.m4.ap,f.m4.dur);}
     dkFxPush({k:'butterfly',dur:1.4});G.tags.push({name:'バタフライリバイブ！',col:'#7fe0c8',t:0,dur:1.6});sfx('lvup');G.shake=Math.max(G.shake,4);return;}
   return _gameOver16.apply(this,arguments);};
 
@@ -6143,9 +6164,9 @@ updWeapon=function(dt,moved){const b=G.nT;const r=_updWeapon16.apply(this,argume
   if(G.op==='yui'){// 優衣の通常攻撃は周回するチャーム：攻撃間隔ごとに1回の発動として数える
     const D=G.dk,per=Math.max(.3,G.S.apCd*WL().c*(1-tbv('c_rubber','cut')));D.yT=(D.yT||0)+dt;if(D.yT>=per){D.yT-=per;dkOnFire();}}
   else if(G.nT>b+.01)dkOnFire();return r;};
-function dkOnFire(){const D=G.dk;D.atk++;const f=dkF('fz-2023-organza');if(!f)return;D.fires++;if(D.fires>=f.p.need&&G.clock>=D.ringCd){D.fires=0;D.ringCd=G.clock+f.p.cd;dkRing(G.px,G.py,f.p.r,f.p.k,f.p.slow);G.stat.ribbon=(G.stat.ribbon||0)+1;
-    if(f.main4)seqAdd(f.m4.delay,()=>{if(G&&!G.over)dkRing(G.px,G.py,f.m4.r,f.m4.k,f.p.slow);});}}
-function dkRing(x,y,R,k,slow){const dmg=pw()*k;for(const e of G.enemies.slice()){if(e.dead||e.isProxy)continue;const dx=e.x-x,dy=e.y-y;if(dx*dx+dy*dy>(R+e.r)*(R+e.r))continue;damage(e,dmg,G.op,'card');if(slow&&e.type!=='boss'&&isSmall(e))e.cdSlow=G.clock+slow;}
+function dkOnFire(){const D=G.dk;D.atk++;const f=dkF('fz-2023-organza');if(!f)return;D.fires++;if(D.fires>=f.p.need&&G.clock>=D.ringCd){D.fires=0;D.ringCd=G.clock+f.p.cd;dkRing(G.px,G.py,f.p.r,f.p.k,f.p.slow,f.p.slowK);G.stat.ribbon=(G.stat.ribbon||0)+1;
+    if(f.main4)seqAdd(f.m4.delay,()=>{if(G&&!G.over)dkRing(G.px,G.py,f.m4.r,f.m4.k,f.p.slow,f.p.slowK);});}}
+function dkRing(x,y,R,k,slow,slowK){const dmg=pw()*k;for(const e of G.enemies.slice()){if(e.dead||e.isProxy)continue;const dx=e.x-x,dy=e.y-y;if(dx*dx+dy*dy>(R+e.r)*(R+e.r))continue;damage(e,dmg,G.op,'card');if(slow&&e.type!=='boss'&&isSmall(e)){e.cdSlow=G.clock+slow;e.cdSlowK=slowK||0;}}
   dkFxPush({k:'ribbon',x,y,R,dur:.4});sfx('swing');}
 
 // ---------- 与ダメージ（星座・王冠・はじめの一歩） ----------
@@ -6154,7 +6175,7 @@ damage=function(e,amt,owner,src){if(!G||!G.dk||!e||e.isProxy||src!=='normal')ret
   if(D.debutT>G.clock)amt*=1+D.debutK;if(e.crownVuln>G.clock)amt*=1+e.crownVulnR;
   const hp0=e.hp,r=_damage16(e,amt,owner,src),dealt=Math.max(0,hp0-Math.max(0,e.hp));
   const C=D.crown;if(C&&C.boss===e&&!C.done){C.acc+=dealt;if(C.lastAtk!==D.atk){C.lastAtk=D.atk;C.hits++;if(C.hits>=C.need)dkCrownBreak(C);}}
-  const S=D.stars;if(S&&G.clock<S.until&&S.n<S.max&&!e.dead&&(e.nkT||0)<=G.clock&&(e.x-S.x)**2+(e.y-S.y)**2<S.r*S.r){e.nkT=G.clock+1;S.n++;const big=e.type==='boss'||isBig(e);const k=big?S.big:1;
+  const S=D.stars;if(S&&G.clock<S.until&&S.n<S.max&&!e.dead&&(e.nkT||0)<=G.clock&&(e.x-S.x)**2+(e.y-S.y)**2<S.r*S.r){e.nkT=G.clock+S.gap;S.n++;const big=e.type==='boss'||isBig(e);const k=big?S.big:S.k;
     dkFxPush({k:'star',e,x:e.x,y:e.y,dur:.35});seqAdd(.18,()=>{if(G&&!e.dead)damage(e,pw()*k,G.op,'card');});G.stat.nkStar=(G.stat.nkStar||0)+1;
     if(S.m4&&S.n===S.m4.at)seqAdd(.25,()=>{if(!G||G.over)return;aoe(S.x,S.y,S.r,pw()*S.m4.k,G.op,'card');dkFxPush({k:'starBurst',x:S.x,y:S.y,R:S.r,dur:.45});G.shake=Math.max(G.shake,4);sfx('boom');});}
   return r;};
@@ -6166,7 +6187,7 @@ releaseSpecial=function(){const op=G&&G.charge&&G.charge.id;const r=_releaseSpec
 function dkOnSpecialEnd(){if(!G||G.over)return;const D=G.dk,fd=dkF('fz-2022-debut');
   if(fd&&!D.firstSpEnd&&fd.p.buffT){D.firstSpEnd=true;D.debutT=G.clock+fd.p.buffT;D.debutK=fd.p.buffK;G.tags.push({name:`はじめの一歩 通常攻撃+${Math.round(fd.p.buffK*100)}%`,col:'#ff9ec8',t:0,dur:1.4});}
   if(fd&&!D.firstSpEnd)D.firstSpEnd=true;
-  const fn=dkF('fz-2024-nk');if(fn){D.stars={x:G.px,y:G.py,r:fn.p.r,until:G.clock+fn.p.dur,dur:fn.p.dur,n:0,max:fn.p.max,big:fn.p.big,m4:fn.main4?fn.m4:null};G.stat.nkStage=(G.stat.nkStage||0)+1;sfx('ring');}}
+  const fn=dkF('fz-2024-nk');if(fn){D.stars={x:G.px,y:G.py,r:fn.p.r,until:G.clock+fn.p.dur,dur:fn.p.dur,n:0,max:fn.p.max,big:fn.p.big,k:fn.p.k,gap:fn.p.gap,m4:fn.main4?fn.m4:null};G.stat.nkStage=(G.stat.nkStage||0)+1;sfx('ring');}}
 
 // ---------- はじめの一歩（最初のキャラLvアップ） ----------
 const _onLevelUp16=onLevelUp;
@@ -6265,25 +6286,26 @@ function renderDeck(){if(!DKU.op)DKU.op=soloId||SAVE.solo||GC_ORDER[0];dkFix();c
   $('dkTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{D.cur=+b.dataset.i;saveSave();sfx('tap');renderDeck();});
   const sl=$('dkSlots');sl.innerHTML='';[1,0,2].forEach(i=>{const id=slots[i],w=document.createElement('button');w.className='dkSlot '+(i===0?'main':'sub');w.innerHTML=`<span class="dkLab">${i===0?'メイン':'サブ'}</span>`;
     if(id){w.appendChild(gcCardEl(GC_BY[id],{size:i===0?'m':'s'}));}else w.insertAdjacentHTML('beforeend','<div class="dkEmpty"><b>＋</b><small>カードを選ぶ</small></div>');w.onclick=()=>{sfx('tap');dkOpenSheet(i);};sl.appendChild(w);});
-  const mid=slots[0],mfx=$('dkMainFx');if(mid){const c=GC_BY[mid],F=DK_CFG.fx[c.set],lb=gcOwn(mid).lb;mfx.innerHTML=lb>=4?`<b class="on">4凸メイン効果 発動中</b>${F.name}：${F.t4}`:`<b>4凸メイン効果</b>${F.name}：${F.t4}<em>（このカードを4凸にすると解放・今 凸${lb}）</em>`;}
+  const mid=slots[0],mfx=$('dkMainFx');if(mid){const c=GC_BY[mid],F=DK_CFG.fx[c.set],lb=gcOwn(mid).lb;mfx.innerHTML=lb>=4?`<b class="on">4凸メイン効果 発動中</b>${F.name}：${dkT4(c.set)}`:`<b>4凸メイン効果</b>${F.name}：${dkT4(c.set)}<em>（このカードを4凸にすると解放・今 凸${lb}）</em>`;}
   else mfx.innerHTML='<b>4凸メイン効果</b>4凸のカードをメインに置くと、その衣装の追加効果が発動します';
   const st=$('dkStats');st.innerHTML=DK_CFG.statOrder.map(k=>`<div class="${C.bonus[k]?'on':''}"><span>${DK_CFG.statLabel[k]}</span><b>${dkFmt(k,C.bonus[k])}</b></div>`).join('');
   const nfx=Object.keys(C.fx).length;$('dkBtns').innerHTML=`<button id="dkFxBtn">発動効果 <b>${nfx}</b></button>${DKU.fromSel?'<button id="dkToSel" class="go">出撃確認へ戻る ›</button>':''}`;
   $('dkFxBtn').onclick=()=>{sfx('tap');dkShowFx(C);};if(DKU.fromSel)$('dkToSel').onclick=()=>{sfx('tap');DKU.fromSel=false;SAVE.solo=op;saveSave();openSelect();};}
 function dkFxHtml(C){const L=Object.values(C.fx);if(!L.length)return '<div class="fzEmpty">発動中の衣装効果はありません</div>';
-  return L.map(f=>{const c=GC_BY[f.id],F=DK_CFG.fx[f.set];return `<div class="dkFxItem"><div class="h">${gcRarTag(c.rar)}<b>${F.name}</b><small>${c.label}・${gcFN(c.op)} 凸${f.lb}</small></div><ul>${dkFxLines(f).map(x=>`<li><em>${x.lv}凸</em>${x.t}</li>`).join('')}${f.main4?`<li class="m4"><em>4凸メイン</em>${F.t4}</li>`:f.lb>=4?`<li class="off"><em>4凸メイン</em>メインに置くと発動：${F.t4}</li>`:''}</ul></div>`;}).join('');}
+  return L.map(f=>{const c=GC_BY[f.id],F=DK_CFG.fx[f.set];return `<div class="dkFxItem"><div class="h">${gcRarTag(c.rar)}<b>${F.name}</b><small>${c.label}・${gcFN(c.op)} 凸${f.lb}</small></div><ul>${dkFxLines(f).map(x=>`<li><em>${x.lv}凸</em>${x.t}</li>`).join('')}${f.main4?`<li class="m4"><em>4凸メイン限定</em>${dkT4(f.set)}</li>`:f.lb>=4?`<li class="off"><em>4凸メイン限定</em>メインに置くと発動：${dkT4(f.set)}</li>`:''}</ul></div>`;}).join('');}
 function dkShowFx(C){gcModal(`<div class="gcMH">発動効果</div><div class="gcMB">${dkFxHtml(C)}<p class="gcNote">同じ衣装を複数入れたときは、最も凸が進んだ1枚分（同じならメイン）の効果だけが発動します。</p></div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>`,'sheet');}
 // 枠のシート：所持カードから選ぶ
 function dkOpenSheet(slot){DKU.slot=slot;DKU.cand=null;dkRenderSheet();}
-function dkRenderSheet(){const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],slot=DKU.slot,cur=slots[slot],F=DKU.f;
+function dkRenderSheet(keep){const sc0=keep?dkSheetScroll():null;const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],slot=DKU.slot,cur=slots[slot],F=DKU.f;
   let h=`<div class="gcMH">${slot===0?'メイン':'サブ'}枠のカード <small>${MB[op].name}・編成${D.cur+1}</small></div><div class="dkFilt"><div>${['all','R','SR','SSR'].map(r=>`<button data-k="rar" data-v="${r}" class="${F.rar===r?'on':''}">${r==='all'?'全レア':r}</button>`).join('')}</div>
     <div>${['all',...GC_ORDER].map(m=>`<button data-k="op" data-v="${m}" class="${F.op===m?'on':''}" ${m!=='all'?`style="--oc:${MB[m].color}"`:''}>${m==='all'?'全員':gcFN(m)}</button>`).join('')}</div>
     <select id="dkSetSel"><option value="all">すべての衣装</option>${GC_SETS.map(s=>`<option value="${s.id}" ${F.set===s.id?'selected':''}>${s.rar}・${s.label}</option>`).join('')}</select></div>
     <div class="gcMB"><div class="gcGrid" id="dkCand"></div></div><div id="dkPrev"></div>`;gcModal(h,'sheet');
-  $('gcModal').querySelectorAll('.dkFilt button').forEach(b=>b.onclick=()=>{DKU.f[b.dataset.k]=b.dataset.v;sfx('tap');dkRenderSheet();});$('dkSetSel').onchange=e=>{DKU.f.set=e.target.value;dkRenderSheet();};
+  $('gcModal').querySelectorAll('.dkFilt button').forEach(b=>b.onclick=()=>{DKU.f[b.dataset.k]=b.dataset.v;sfx('tap');dkRenderSheet();});$('dkSetSel').onchange=e=>{DKU.f.set=e.target.value;dkRenderSheet();};$('dkCand')&&0;
   const L=GC_CARDS.filter(c=>gcOwn(c.id).n>0&&(F.rar==='all'||c.rar===F.rar)&&(F.op==='all'||c.op===F.op)&&(F.set==='all'||c.set===F.set)).sort((a,b)=>['SSR','SR','R'].indexOf(a.rar)-['SSR','SR','R'].indexOf(b.rar)||gcOwn(b.id).lb-gcOwn(a.id).lb);
   const grid=$('dkCand');if(!L.length)grid.outerHTML='<div class="fzEmpty">条件に合う所持カードがありません</div>';
-  for(const c of L){const k=gcCardEl(c,{size:'s'}),at=slots.indexOf(c.id);if(at>=0)k.insertAdjacentHTML('beforeend',`<span class="dkIn">${at===0?'メイン':'サブ'}</span>`);if(DKU.cand===c.id)k.classList.add('sel');k.onclick=()=>{DKU.cand=c.id;sfx('tap');dkRenderSheet();};grid&&grid.appendChild(k);}
+  for(const c of L){const k=gcCardEl(c,{size:'s'}),at=slots.indexOf(c.id);if(at>=0)k.insertAdjacentHTML('beforeend',`<span class="dkIn">${at===0?'メイン':'サブ'}</span>`);if(DKU.cand===c.id)k.classList.add('sel');dkPress(k,()=>{DKU.cand=c.id;sfx('tap');dkRenderSheet(true);},()=>dkOpenAbility(c.id));grid&&grid.appendChild(k);}
+  const mb=$('gcModal').querySelector('.gcMB');if(mb){mb.addEventListener('scroll',()=>{DKU.lpCancel&&DKU.lpCancel();},{passive:true});if(sc0!=null)mb.scrollTop=sc0;}
   dkRenderPrev();}
 function dkRenderPrev(){const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],slot=DKU.slot,cur=slots[slot],box=$('dkPrev');const id=DKU.cand;
   if(!id){box.innerHTML=`<div class="dkPrevIn"><div class="dkHint">カードを押すと、装備前後の補正を確認できます</div><div class="dkPB">${cur?'<button class="btn small sub" id="dkRemove">外す</button>':''}<button class="btn small sub" id="dkCancel">閉じる</button></div></div>`;}
@@ -6291,9 +6313,9 @@ function dkRenderPrev(){const op=DKU.op,D=SAVE.decks[op],slots=D.list[D.cur],slo
     const key=f=>f?`${f.lb}|${f.main4}`:'';const fx=[];for(const set of new Set([...Object.keys(A.fx),...Object.keys(B.fx)])){const a=A.fx[set],b=B.fx[set],n=DK_CFG.fx[set].name;if(key(a)===key(b))continue;
       if(!a)fx.push(`<span class="add">＋ ${n}（凸${b.lb}${b.main4?'・4凸メイン':''}）</span>`);else if(!b)fx.push(`<span class="rem">− ${n}</span>`);else fx.push(`<span class="chg">${n} 凸${a.lb}${a.main4?'・メイン':''} → 凸${b.lb}${b.main4?'・4凸メイン':''}</span>`);}
     const c=GC_BY[id],moved=slots.indexOf(id);box.innerHTML=`<div class="dkPrevIn"><div class="dkPT">${gcRarTag(c.rar)}<b>${c.name}</b><small>${c.label}・凸${gcOwn(id).lb}${moved>=0&&moved!==slot?`（${moved===0?'メイン':'サブ'}から入れ替え）`:''}</small></div>
-      <div class="dkDiff">${diff.length?diff.join(''):'<span>基礎補正の変化なし</span>'}${fx.join('')}</div><div class="dkPB"><button class="btn small" id="dkEquip" ${slots[slot]===id?'disabled':''}>${slots[slot]===id?'装備中':'装備する'}</button><button class="btn small sub" id="dkCancel">やめる</button></div></div>`;
+      <div class="dkDiff">${diff.length?diff.join(''):'<span>基礎補正の変化なし</span>'}${fx.join('')}</div><div class="dkPB"><button class="btn small sub dkAbB" id="dkAbBtn">能力</button><button class="btn small" id="dkEquip" ${slots[slot]===id?'disabled':''}>${slots[slot]===id?'装備中':'装備する'}</button><button class="btn small sub" id="dkCancel">やめる</button></div></div>`;
     if($('dkEquip'))$('dkEquip').onclick=()=>{D.list[D.cur]=dkSwap(slots,slot,id);saveSave();sfx('pickcard');gcClose();renderDeck();renderSelDeck();};}
-  if($('dkRemove'))$('dkRemove').onclick=()=>{slots[slot]=null;saveSave();sfx('tap');gcClose();renderDeck();renderSelDeck();};$('dkCancel').onclick=()=>{gcClose();renderDeck();};}
+  if($('dkAbBtn'))$('dkAbBtn').onclick=()=>{sfx('tap');dkOpenAbility(id);};if($('dkRemove'))$('dkRemove').onclick=()=>{slots[slot]=null;saveSave();sfx('tap');gcClose();renderDeck();renderSelDeck();};$('dkCancel').onclick=()=>{gcClose();renderDeck();};}
 // 同じカードは1編成に1枚：別の枠にあれば入れ替える
 function dkSwap(slots,slot,id){const s=slots.slice(),at=s.indexOf(id);if(at>=0&&at!==slot)s[at]=s[slot];s[slot]=id;return s;}
 
@@ -6356,6 +6378,74 @@ refreshSelect=function(){const r=_refreshSelect16.apply(this,arguments);try{rend
 #lvup.on .card:nth-child(4){animation-delay:.21s}
 @media (max-height:620px){#tHome{padding-top:40px}#tHome .homeBottom .hint:last-child{display:none}#dkBody{gap:5px}.dkMemB canvas{width:22px;height:22px}#dkSlots{padding-top:10px;gap:8px}#dkMainFx{font-size:10.5px;padding:4px 7px}#dkStats{padding:5px 9px;gap:2px 8px}#dkBtns button{padding:7px 6px}}
 @media (max-width:350px){#dkStats div{font-size:10.5px}#dkStats{gap:3px 6px;padding:6px 7px}#dkSlots{grid-template-columns:1fr 1.45fr 1fr}}
+`;document.head.appendChild(st);})();
+
+// =========================================================
+//  カード詳細「カード／能力」タブと、編成一覧の長押し
+// =========================================================
+const DK_LP_MS=450;
+function dkSheetScroll(){const mb=$('gcModal').querySelector('.gcMB');return mb?mb.scrollTop:0;}
+// 長押し：指がスクロールに移ったら発動しない／長押しで開いたらタップ選択しない
+function dkPress(el,onTap,onLong){let tm=0,sx=0,sy=0,st='idle';
+  const cancel=()=>{clearTimeout(tm);tm=0;if(st==='down')st='moved';};
+  el.addEventListener('pointerdown',e=>{if(e.button>0)return;st='down';sx=e.clientX;sy=e.clientY;clearTimeout(tm);DKU.lpCancel=cancel;
+    tm=setTimeout(()=>{if(st!=='down')return;st='long';dkBlockClicks();onLong();},DK_LP_MS);});
+  el.addEventListener('pointermove',e=>{if(st==='down'&&Math.hypot(e.clientX-sx,e.clientY-sy)>8)cancel();});
+  el.addEventListener('pointercancel',cancel);el.addEventListener('pointerup',()=>clearTimeout(tm));
+  el.addEventListener('click',e=>{const s=st;st='idle';if(s==='moved'||s==='long'){e.preventDefault();e.stopPropagation();return;}onTap();});
+  el.addEventListener('contextmenu',e=>e.preventDefault());}
+function dkBlockClicks(){const blk=e=>{e.preventDefault();e.stopPropagation();};document.addEventListener('click',blk,true);let done=false;
+  const end=()=>{if(done)return;done=true;setTimeout(()=>document.removeEventListener('click',blk,true),350);};
+  document.addEventListener('pointerup',end,{once:true,capture:true});document.addEventListener('pointercancel',end,{once:true,capture:true});setTimeout(end,3000);}
+// 編成一覧から「能力」を開き、戻ったら枠・選択・絞り込み・スクロールをそのまま
+function dkOpenAbility(id){DKU.scroll=dkSheetScroll();sfx('tap');gcShowDetail(id,()=>{sfx('tap');const y=DKU.scroll;dkRenderSheet();const mb=$('gcModal').querySelector('.gcMB');if(mb)mb.scrollTop=y;},{tab:'ability',backLabel:'‹ 編成に戻る'});}
+
+// ---------- カード詳細（2タブ） ----------
+gcShowDetail=function(id,back,opt){opt=opt||{};dkDetail(id,back,opt.tab==='ability'?'ability':'card',opt);};
+function dkDetail(id,back,tb,opt){const c=GC_BY[id],o=gcOwn(id),max=GC_CFG.maxLB;
+  const tabs=`<div class="dkDTabs"><button data-t="card" class="${tb==='card'?'on':''}">カード</button><button data-t="ability" class="${tb==='ability'?'on':''}">能力</button></div>`;
+  const body=tb==='card'?`<div class="gcMB gcDet"><div class="gcDetK" id="gcDetK"></div>
+    <div class="gcInfo"><div class="nm" style="color:${MB[c.op].color}">${c.name}</div><div class="cs">${c.label}</div>
+    <div class="row"><span>レアリティ</span><b>${c.rar}</b></div><div class="row"><span>所持枚数</span><b>${o.n}枚</b></div>
+    <div class="row"><span>凸段階</span><b class="lb">${'★'.repeat(o.lb)}${'☆'.repeat(max-o.lb)} <small>${o.lb}/${max}</small></b></div>
+    <div class="row"><span>特殊効果</span><b>${DK_CFG.fx[c.set]?DK_CFG.fx[c.set].name:'—'}</b></div></div></div>`
+   :`<div class="gcMB dkAb">${dkAbilityHtml(id)}</div>`;
+  const foot=`<div class="gcMF">${tb==='card'?`<button class="btn small" id="gcFuseBtn" ${o.n<1||o.lb>=max?'disabled':''}>${o.lb>=max?'凸は最大です':'合成する'}</button>`:''}<button class="btn small sub" id="gcBack">${opt.backLabel||'戻る'}</button></div>`;
+  gcModal(`<div class="gcMH">${gcRarTag(c.rar)} カード詳細</div>${tabs}${body}${foot}`);
+  if(tb==='card')$('gcDetK').appendChild(gcCardEl(c,{size:'l',tags:false}));else{const t=$('dkAbK');if(t)t.appendChild(gcCardEl(c,{size:'s',tags:false,cap:false}));}
+  $('gcModal').querySelectorAll('.dkDTabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t===tb)return;sfx('tap');dkDetail(id,back,b.dataset.t,opt);});
+  $('gcBack').onclick=()=>{sfx('tap');back?back():gcClose();};if($('gcFuseBtn'))$('gcFuseBtn').onclick=()=>{if(o.n>0&&o.lb<max)gcGoFuse(id);};}
+// 能力タブ：戦闘で使う DK_CFG（基礎補正・効果の値と文章）から作る
+function dkAbilityHtml(id){const c=GC_BY[id],o=gcOwn(id),lb=Math.min(4,o.lb),F=DK_CFG.fx[c.set],ri=DK_CFG.rarIdx[c.rar],BS=DK_CFG.base[c.op],mul=DK_CFG.lbMul;
+  const B=dkCardBonus(id,lb),keys=Object.keys(BS);
+  const baseRows=keys.map(k=>`<div class="r"><span>${DK_CFG.statLabel[k]}</span><b>${dkFmt(k,B[k])}</b><small>基準${dkFmt(k,BS[k][ri])}×${mul[lb]}</small></div>`).join('');
+  let h=`<div class="dkAbTop"><div class="k" id="dkAbK"></div><div><div class="nm" style="color:${MB[c.op].color}">${c.name}</div><div class="cs">${c.label}</div><div class="lb">${'★'.repeat(lb)}${'☆'.repeat(4-lb)} <small>凸${lb}${o.n<1?'・未所持':''}</small></div></div></div>
+   <section><h4>基礎ステータス補正<small>凸${lb}・メイン／サブ共通</small></h4><div class="dkAbRows">${baseRows}</div></section>`;
+  if(F){const p=dkP(c.set,lb);
+    h+=`<section><h4>特殊効果「${F.name}」<small>凸${lb}</small></h4><div class="dkAbRows fx">${F.cur(p).map(r=>`<div class="r"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')}
+      ${lb>=4?`<div class="r m4"><span><i class="dkMain">メイン限定</i></span><b>${dkT4(c.set)}<em>このカードをメインに置いたときだけ発動</em></b></div>`:''}</div></section>`;
+    let nx='';if(lb<4){const nb=dkCardBonus(id,lb+1),bc=keys.filter(k=>Math.abs(nb[k]-B[k])>1e-9).map(k=>`<li><em>基礎</em>${DK_CFG.statLabel[k]} ${dkFmt(k,B[k])} → <b>${dkFmt(k,nb[k])}</b></li>`).join('');
+      nx=`<ul>${bc}<li>${lb+1>=4?'<i class="dkMain">メイン限定</i>':'<em>効果</em>'}${dkLine(c.set,lb+1)}</li></ul>`;}
+    h+=`<section><h4>次の凸で変わる内容<small>${lb<4?`凸${lb}→凸${lb+1}`:'最大'}</small></h4>${lb<4?nx:'<p class="dkAbMax">凸は最大です。4凸のメイン限定効果まで解放済み</p>'}</section>
+     <details class="dkAbAll"><summary>0〜4凸の全効果を見る</summary><ul>${[0,1,2,3,4].map(i=>`<li class="${i<=lb?'got':''}"><em>${i}凸</em>${i===4?'<i class="dkMain">メイン限定</i>':''}${dkLine(c.set,i)}${i<=lb?'<span class="ok">✓</span>':''}</li>`).join('')}
+      <li class="sub"><em>基礎</em>補正の倍率：0〜1凸 ×${mul[0]}／2〜3凸 ×${mul[2]}／4凸 ×${mul[4]}</li></ul></details>`;}
+  h+=`<p class="gcNote">同じ衣装を複数編成したときは、凸が最も進んだ1枚分（同じならメイン）の特殊効果だけが発動します。基礎補正は1枚ずつ加算されます。</p>`;return h;}
+(function(){const st=document.createElement('style');st.textContent=`
+.dkDTabs{display:flex;gap:6px;padding:8px 12px 0;flex:none}.dkDTabs button{flex:1;border:2.5px solid var(--ink);border-radius:10px 10px 0 0;background:#fff;font-weight:900;font-size:14px;padding:6px 0;color:var(--ink2)}
+.dkDTabs button.on{background:var(--ink);color:#fff}
+.dkAb{display:flex;flex-direction:column;gap:10px}.dkAbTop{display:flex;gap:10px;align-items:center}.dkAbTop .k{width:62px;flex:none}.dkAbTop .k .gcK{width:100%}
+.dkAbTop .nm{font-weight:900;font-size:16px}.dkAbTop .cs{font-size:11px;color:var(--ink2)}.dkAbTop .lb{color:#e0a400;font-weight:900;font-size:14px}.dkAbTop .lb small{color:var(--ink2);font-size:11px}
+.dkAb section{background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:8px 10px}.dkAb h4{margin:0 0 6px;font-size:14px;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}.dkAb h4 small{font-size:10.5px;color:var(--ink2);font-weight:800}
+.dkAbRows .r{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:baseline;font-size:12.5px;padding:2px 0}.dkAbRows .r span{color:var(--ink2);font-weight:800;white-space:nowrap}.dkAbRows .r b{color:#e0405a;text-align:right}.dkAbRows .r small{font-size:10px;color:var(--ink2)}
+.dkAbRows.fx .r{grid-template-columns:4.6em 1fr;border-top:1px dashed rgba(58,31,92,.15);padding:4px 0}.dkAbRows.fx .r:first-child{border-top:0}.dkAbRows.fx .r b{color:var(--ink);text-align:left;font-weight:800;line-height:1.45}
+.dkAbRows .r.m4 b em{display:block;font-style:normal;font-size:10.5px;color:var(--ink2)}
+.dkMain{display:inline-block;font-style:normal;font-size:10px;font-weight:900;background:#ffd23f;border:1.5px solid var(--ink);border-radius:6px;padding:0 5px;margin-right:5px;white-space:nowrap;color:var(--ink)}
+.dkAb ul{list-style:none;margin:0;padding:0;font-size:12px;line-height:1.5}.dkAb li{padding:2px 0}.dkAb li em{font-style:normal;font-size:10px;font-weight:900;background:var(--lav);border-radius:5px;padding:0 5px;margin-right:5px}.dkAb li b{color:#e0405a}
+.dkAbMax{margin:0;font-size:12px;color:var(--ink2);font-weight:800}
+.dkAbAll{background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:6px 10px}.dkAbAll summary{font-weight:900;font-size:13px;cursor:pointer;padding:2px 0}
+.dkAbAll li{color:var(--ink2)}.dkAbAll li.got{color:var(--ink)}.dkAbAll li .ok{color:#1aa35a;font-weight:900;margin-left:4px}.dkAbAll li.sub{border-top:1px dashed rgba(58,31,92,.2);margin-top:4px;padding-top:4px}
+#dkCand .gcK{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}#dkCand .gcK img{-webkit-user-drag:none;pointer-events:none}
+.dkPB .dkAbB{flex:.7}
 `;document.head.appendChild(st);})();
 
 </script>
