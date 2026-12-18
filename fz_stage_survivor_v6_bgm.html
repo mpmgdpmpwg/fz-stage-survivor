@@ -6449,4 +6449,219 @@ function dkAbilityHtml(id){const c=GC_BY[id],o=gcOwn(id),lb=Math.min(4,o.lb),F=D
 `;document.head.appendChild(st);})();
 
 </script>
+<script>
+/* =========================================================
+   ミッション（デイリー・ウィークリー・実績）
+   ・日次＋2枚と会場初クリア券はミッション側で受け取る
+   ・公演の進捗は同じリザルトにつき1回だけ加算
+   ========================================================= */
+const MS_CFG={
+  daily:[{id:'play',name:'今日の公演',cond:'通常またはハード公演を1回クリア、もしくはエンドレスで4分生存',need:1,rw:{t:2}},
+         {id:'heart',name:'ハートを集めよう',cond:'ハートを累計60個回収',need:60,rw:{c:50}},
+         {id:'sp',name:'必殺技を使おう',cond:'必殺技を累計2回発動',need:2,rw:{c:50}}],
+  weekly:[{id:'play',name:'7回の公演',cond:'通常・ハードのクリア、またはエンドレス4分到達を合計7回',need:7,rw:{t:2}},
+          {id:'venue',name:'3会場を巡ろう',cond:'異なる3会場で通常またはハード公演をクリア（同じ会場の通常とハードは1会場）',need:3,rw:{t:2}},
+          {id:'boss',name:'ボスに挑もう',cond:'ボスを累計8体撃破、またはエンドレスで8分生存',need:8,rw:{t:1}}],
+  endPlay:240,endBoss:480,first:{N:{t:3},H:{t:5}}};
+const msVenues=()=>[...VENUES,...EXTRA].filter(v=>v.rush!=='endless');
+const msNormal=v=>!!(v.extra?(SAVE.extra||{})[v.id]:SAVE.tour.cleared[v.id]),msHard=v=>!!(SAVE.hard||{})[v.id];
+// 段階のある実績・単発の実績（進捗はセーブに残る記録から確かめる）
+const MS_ACH=[
+  {id:'tourN',name:'通常ツアー',cond:n=>`通常で異なる${n}会場をクリア`,at:[3,6,'all'],rw:[{t:3},{t:5},{t:10}],prog:()=>msVenues().filter(msNormal).length},
+  {id:'tourH',name:'ハードツアー',cond:n=>`ハードで異なる${n}会場をクリア`,at:[3,6,'all'],rw:[{t:5},{t:8},{t:12}],prog:()=>msVenues().filter(msHard).length},
+  {id:'seven',name:'七色のステージ',cond:()=>'7人全員で、それぞれ通常またはハードを1回クリア',at:[7],rw:[{t:5}],prog:()=>msSeven().length},
+  {id:'endless',name:'エンドレス記録',cond:n=>`エンドレスで${n/60}分に初到達`,at:[720,1200,1800],rw:[{t:2},{t:3},{t:5}],prog:()=>msEBest(),fmt:v=>`${Math.floor(v/60)}分${String(v%60).padStart(2,'0')}秒`},
+  {id:'oshi',name:'推しランク到達',cond:()=>'いずれか1人の推しランクが上限に到達',at:[0],rw:[{t:3}],prog:()=>Math.max(...GC_ORDER.map(id=>rankInfo(id).rank)),max:()=>DATA.RANK_EXP.length,fmt:v=>`ランク${v}`},
+  {id:'upg',name:'ステータス育成',cond:()=>'いずれか1人のステータス1項目をLv.10にする',at:[10],rw:[{c:1000}],prog:()=>Math.max(0,...GC_ORDER.map(id=>Math.max(0,...Object.values(SAVE.members[id].up||{}).map(Number).filter(x=>x>=0)))),fmt:v=>`Lv.${v}`},
+  {id:'deck',name:'初めてのカード編成',cond:()=>'カードを1枚以上装備して通常またはハードをクリア',at:[1],rw:[{t:2}],prog:()=>SAVE.ms.deckClear?1:0},
+  {id:'fired',name:'推しの力',cond:()=>'公演中にカードの特殊効果を初めて発動',at:[1],rw:[{c:300}],prog:()=>SAVE.ms.fired?1:0},
+  {id:'lb4',name:'初めての4凸',cond:()=>'いずれかのカードを4凸にする',at:[1],rw:[{t:3}],prog:()=>SAVE.ms.lb4||Object.values(SAVE.gacha.cards).some(o=>o.lb>=4)?1:0},
+  {id:'dex',name:'カード図鑑',cond:n=>`異なるカードを${n}種獲得`,at:[20,40],rw:[{t:3},{t:5}],prog:()=>msDex()}];
+const msAt=(a,i)=>a.at[i]==='all'?msVenues().length:a.at[i]===0?a.max():a.at[i];
+
+// ---------- 期間（日本時間） ----------
+let MS_OFF=0;   // 試験用の時刻ずらし（保存しない）
+const msNow=()=>Date.now()+MS_OFF,msJst=()=>new Date(msNow()+9*3600e3),msFmt=d=>`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+const msDayKey=()=>msFmt(msJst()),msWeekKey=()=>{const j=msJst();j.setUTCDate(j.getUTCDate()-(j.getUTCDay()+6)%7);return msFmt(j);};
+function msLeft(week){const j=msJst(),ms=j.getUTCHours()*3600e3+j.getUTCMinutes()*60e3+j.getUTCSeconds()*1e3;let left=864e5-ms;if(week)left+=((7-(j.getUTCDay()+6)%7)-1)*864e5;
+  const h=Math.floor(left/3600e3);return h>=24?`あと${Math.floor(h/24)}日${h%24}時間`:h>=1?`あと${h}時間`:`あと${Math.max(1,Math.ceil(left/60e3))}分`;}
+const msNewD=()=>({k:msDayKey(),p:{play:0,heart:0,sp:0},done:{},got:{}}),msNewW=()=>({k:msWeekKey(),p:{play:0,vs:{},boss:0,e8:0},done:{},got:{}});
+
+// ---------- セーブと旧版からの引き継ぎ ----------
+function msFix(){if(!SAVE)return;const g=SAVE.gacha;let M=SAVE.ms;const fresh=!M||typeof M!=='object';if(fresh)M=SAVE.ms={v:1};
+  if(!M.d||!M.d.p)M.d=msNewD();if(!M.w||!M.w.p)M.w=msNewW();for(const k of ['done','got','dex','seven'])if(!M[k]||typeof M[k]!=='object')M[k]={};
+  if(!M.w.p.vs||typeof M.w.p.vs!=='object')M.w.p.vs={};
+  // 旧版の日次＋2枚：今日すでに付与されていれば「今日の公演」を受取済み
+  if(g.daily&&g.daily===msDayKey()&&M.d.k===msDayKey()&&!M.d.got.play&&!(M.d.p.play>=1)){M.d.p.play=1;M.d.done.play=1;M.d.got.play=1;}
+  // 旧版の会場初クリア券：支給履歴（g.first=1）があるものは受取済み（2はこの版で達成済みの印）
+  for(const v of msVenues())for(const[d,key]of[['N','normal'],['H','hard']]){const f=g.first[v.id+':'+key];if(f===1){M.done['f:'+d+':'+v.id]=1;M.got['f:'+d+':'+v.id]=1;}}}
+const _fixSave8_17=fixSave8;fixSave8=function(){_fixSave8_17.apply(this,arguments);try{msFix();}catch(e){console.warn(e);}};
+
+// ---------- 判定 ----------
+function msSeven(){const s=new Set(Object.keys(SAVE.ms.seven));for(const book of [SAVE.tour.cleared,SAVE.extra||{},SAVE.hard||{}])for(const k in book){const b=book[k]&&book[k].by;if(b&&MB[b])s.add(b);}return GC_ORDER.filter(id=>s.has(id));}
+function msEBest(){let t=SAVE.ms.eBest||0;for(const k in (SAVE.endless||{})){const r=SAVE.endless[k];if(r&&r.t>t)t=r.t;}return t;}
+function msDex(){const D=SAVE.ms.dex;for(const id in SAVE.gacha.cards){const o=SAVE.gacha.cards[id];if(GC_BY[id]&&(o.seen||o.n>0))D[id]=1;}return Object.keys(D).length;}
+function msItems(){const M=SAVE.ms,L=[];
+  for(const m of MS_CFG.daily){const p=M.d.p[m.id]||0;L.push({key:'d:'+m.id,cat:'d',m,name:m.name,cond:m.cond,p,need:m.need,ok:p>=m.need,rw:m.rw,box:M.d});}
+  for(const m of MS_CFG.weekly){const P=M.w.p,p=m.id==='venue'?Object.keys(P.vs).length:P[m.id]||0,ok=p>=m.need||(m.id==='boss'&&!!P.e8);
+    L.push({key:'w:'+m.id,cat:'w',m,name:m.name,cond:m.cond,p:m.id==='boss'&&P.e8?Math.max(p,m.need):p,need:m.need,ok,rw:m.rw,box:M.w,note:m.id==='boss'&&P.e8?'エンドレス8分で達成':''});}
+  for(const v of msVenues())for(const d of ['N','H']){const ok=d==='N'?msNormal(v):msHard(v);L.push({key:'f:'+d+':'+v.id,cat:'a',sub:'first',v,d,name:`${v.name} ${d==='N'?'通常':'ハード'}初クリア`,p:ok?1:0,need:1,ok,rw:MS_CFG.first[d],box:M});}
+  for(const a of MS_ACH){const p=a.prog();a.at.forEach((_,i)=>{const need=msAt(a,i);L.push({key:'a:'+a.id+':'+i,cat:'a',sub:'ach',a,i,name:a.name,cond:a.at[i]==='all'?a.cond(need).replace(`異なる${need}会場`,`全${need}会場`):a.cond(need),p,need,ok:p>=need,rw:a.rw[i],box:M});});}
+  for(const it of L){const dk=msDoneKey(it);if(it.ok)it.box.done[dk]=1;it.done=!!it.box.done[dk];it.got=!!it.box.got[dk];it.can=it.done&&!it.got;}
+  return L;}
+const msDoneKey=it=>it.cat==='a'?it.key:it.key.slice(2);
+// 判定をセーブに反映し、新しく達成したものを返す
+function msDoneSet(){const M=SAVE.ms,s=new Set();for(const k in M.done)s.add('a|'+k);for(const k in M.d.done)s.add('d|'+M.d.k+'|'+k);for(const k in M.w.done)s.add('w|'+M.w.k+'|'+k);return s;}
+const msSetKey=it=>it.cat==='a'?'a|'+it.key:it.cat+'|'+it.box.k+'|'+msDoneKey(it);
+function msEval(before){before=before||msDoneSet();const M=SAVE.ms;
+  if(Object.values(SAVE.gacha.cards).some(o=>o.lb>=4))M.lb4=1;const L=msItems(),news=L.filter(it=>it.done&&!before.has(msSetKey(it)));
+  // 旧版で開いても二重に払われないよう、旧版の判定にも印を付ける
+  for(const it of L){if(it.sub!=='first')continue;const k=it.v.id+':'+(it.d==='N'?'normal':'hard'),f=SAVE.gacha.first[k];
+    if(f===1&&!it.got){M.done[it.key]=1;M.got[it.key]=1;it.done=it.got=true;it.can=false;}   // 旧版で支給済み
+    else if(it.done&&!f)SAVE.gacha.first[k]=2;}
+  if(M.d.done.play)SAVE.gacha.daily=gcToday();else if(SAVE.gacha.daily===gcToday()&&M.d.k===msDayKey()){M.d.p.play=Math.max(1,M.d.p.play);M.d.done.play=1;M.d.got.play=1;const it=L.find(i=>i.key==='d:play');if(it){it.p=1;it.done=it.got=it.ok=true;it.can=false;}}
+  return {L,news};}
+
+// ---------- 受け取り（受け取りと所持数の更新を一緒に保存） ----------
+function msGrant(rw,sum){if(rw.t){SAVE.gacha.tickets+=rw.t;sum.t+=rw.t;}if(rw.c){SAVE.coins+=rw.c;sum.c+=rw.c;}sum.n++;}
+function msRoll(){const M=SAVE.ms,sum={t:0,c:0,n:0};
+  if(M.d.k<msDayKey()){const L=msItems().filter(it=>it.cat==='d'&&it.can);for(const it of L){M.d.got[msDoneKey(it)]=1;msGrant(it.rw,sum);}M.d=msNewD();}
+  if(M.w.k<msWeekKey()){const L=msItems().filter(it=>it.cat==='w'&&it.can);for(const it of L){M.w.got[msDoneKey(it)]=1;msGrant(it.rw,sum);}M.w=msNewW();}
+  if(sum.n){M.settle={t:(M.settle&&M.settle.t||0)+sum.t,c:(M.settle&&M.settle.c||0)+sum.c,n:(M.settle&&M.settle.n||0)+sum.n};}
+  msEval();saveSave();return sum;}
+function msClaim(keys){msRoll();const {L}=msEval(),sum={t:0,c:0,n:0},set=new Set(keys);
+  for(const it of L){if(!set.has(it.key)||!it.can)continue;it.box.got[msDoneKey(it)]=1;it.got=true;it.can=false;msGrant(it.rw,sum);}
+  if(sum.n)saveSave();return sum;}
+const msClaimable=()=>msEval().L.filter(it=>it.can);
+
+// ---------- 公演の進捗（リザルトにつき1回） ----------
+const _newGame17=newGame;newGame=function(){const r=_newGame17.apply(this,arguments);try{msRoll();G.msBefore=msDoneSet();}catch(e){console.warn(e);}return r;};
+const _collect17=collect;collect=function(v){if(G)G.msH=(G.msH||0)+1;return _collect17.apply(this,arguments);};
+const _releaseSpecial17=releaseSpecial;releaseSpecial=function(){if(G&&G.charge)G.msS=(G.msS||0)+1;return _releaseSpecial17.apply(this,arguments);};
+const _pacify17=pacify;pacify=function(e){if(G&&e&&e.type==='boss'&&!e.isProxy&&!e.dead)G.msB=(G.msB||0)+1;return _pacify17.apply(this,arguments);};
+function msFired(){const s=G.stat||{},D=G.dk;if(!D)return false;return !!(s.parry||s.revive||s.floral||s.ribbon||s.nkStage||s.reroll||s.crowns||s.debutExtra||(D.firstSp&&D.fx['fz-2022-debut']));}
+function msOnRun(){if(!G||G.msDone)return;G.msDone=1;msRoll();const M=SAVE.ms,end=G.venue.rush==='endless',t=G.time||0,clr=!end&&!!G.cleared,vid=(G.venue.base||G.venue).id,play=clr||(end&&t>=MS_CFG.endPlay);
+  if(play){M.d.p.play++;M.w.p.play++;}M.d.p.heart+=G.msH||0;M.d.p.sp+=G.msS||0;M.w.p.boss+=G.msB||0;if(end&&t>=MS_CFG.endBoss)M.w.p.e8=1;
+  if(clr){M.w.p.vs[vid]=1;M.seven[G.op]=1;if(G.dk&&G.dk.slots&&G.dk.slots.some(Boolean))M.deckClear=1;}if(end)M.eBest=Math.max(M.eBest||0,Math.floor(t));if(msFired())M.fired=1;
+  const {news}=msEval(G.msBefore);G.msNew=news.map(it=>({cat:it.cat,name:msLabel(it)}));saveSave();}
+function msTier(it){const a=it.a;return a.id==='endless'?it.need/60+'分':a.fmt?a.fmt(it.need):a.at[it.i]==='all'?'全会場':it.need+(a.id==='dex'?'種':'会場');}
+const msLabel=it=>it.sub==='ach'&&it.a.at.length>1?`${it.name}（${msTier(it)}）`:it.name;
+// 旧来の券処理を置き換え：公演クリア1枚／ハード2枚とエンドレス4・8・12分はリザルトで付与
+gcTickets15=function(){const g=SAVE.gacha,v=G.venue,items=[];
+  if(v.rush==='endless'){const t=G.time;if(t>=240)items.push(['4分生存',1]);if(t>=480)items.push(['8分生存',2]);if(t>=720)items.push(['12分生存',2]);}
+  else if(G.cleared){const hard=!!G.hard;items.push([hard?'ハード公演クリア':'公演クリア',hard?2:1]);}
+  const total=items.reduce((s,i)=>s+i[1],0);g.tickets+=total;G.tk15={total,items};saveSave();try{msOnRun();}catch(e){console.warn(e);}};
+// ガチャ・合成で増えた図鑑や4凸は、その場で静かに判定
+const _gcPull17=gcPull;gcPull=function(){const r=_gcPull17.apply(this,arguments);if(r){msEval();saveSave();}return r;};
+const _gcFuse17=gcFuse;gcFuse=function(){const r=_gcFuse17.apply(this,arguments);msEval();saveSave();return r;};
+msFix();msRoll();
+
+// =========================================================
+//  ミッション画面・ホームのボタン・リザルト表示
+// =========================================================
+const MSU={cat:'d'};
+ICONS.ms=['..XXXXXX..','.X......X.','X..X..X..X','X.XXXXXX.X','X..X..X..X','X.XXXXXX.X','X........X','.X......X.','..XXXXXX..','..........'];
+(function(){const pix=(cv,rows)=>{const g=cv.getContext('2d');g.fillStyle='#3a1f5c';rows.forEach((r,y)=>{for(let x=0;x<10;x++)if(r[x]==='X')g.fillRect(x,y,1,1);});};
+  const b=document.createElement('button');b.id='homeMs';b.innerHTML='<canvas class="pix" width="10" height="10"></canvas><span>ミッション</span><i class="msBadge" id="msBadge"></i>';$('tHome').appendChild(b);pix(b.querySelector('canvas'),ICONS.ms);
+  b.onclick=()=>{audioInit();sfx('tap');MSU.cat=MSU.cat||'d';openTab('ms');};
+  const t=document.createElement('div');t.id='homeToast';$('tHome').appendChild(t);
+  const P=document.createElement('div');P.className='tab';P.id='tMs';
+  P.innerHTML=`<div class="head"><button class="back" id="msBack">‹ ホーム</button><h2>ミッション</h2><span></span></div>
+   <div id="msSeg"><button data-c="d">デイリー<i></i></button><button data-c="w">ウィークリー<i></i></button><button data-c="a">実績<i></i></button></div>
+   <div id="msInfo"></div><div class="scroll" id="msList"></div><div id="msToast"></div><div id="msFoot"><button class="btn" id="msAll">一括受け取り</button></div>`;
+  $('tSet').parentNode.insertBefore(P,$('tSet'));
+  $('msBack').onclick=()=>{sfx('tap');openTab('home');};
+  P.querySelectorAll('#msSeg button').forEach(x=>x.onclick=()=>{if(MSU.cat===x.dataset.c)return;MSU.cat=x.dataset.c;sfx('tap');renderMs();$('msList').scrollTop=0;});
+  $('msList').addEventListener('click',e=>{const btn=e.target.closest('.msBtn');if(!btn||btn.disabled)return;const k=btn.dataset.k;btn.disabled=true;msDoClaim([k]);});
+  $('msAll').onclick=()=>{const keys=msClaimable().map(it=>it.key);if(!keys.length){sfx('warn');return;}$('msAll').disabled=true;msDoClaim(keys,true);};})();
+const _openTab17=openTab;
+openTab=function(t,id){_openTab17.apply(this,arguments);$('tMs').classList.toggle('on',t==='ms');if(t==='ms'){document.querySelectorAll('#tabbar button').forEach(b=>b.classList.toggle('on',b.dataset.tab==='home'));renderMs();}};
+const msRwHtml=rw=>rw.t?`<span class="msRwT"><i class="gcTkIco"></i>${rw.t}</span>`:`<span class="msRwC"><i class="msCoin"></i>${rw.c.toLocaleString('ja-JP')}</span>`;
+function msSumTxt(s){return [s.t?`ガチャ券＋${s.t}枚`:'',s.c?`コイン＋${s.c.toLocaleString('ja-JP')}枚`:''].filter(Boolean).join('・');}
+function msToast(el,html){const t=$(el);t.innerHTML=html;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove('on'),2600);}
+function msDoClaim(keys,all){const y=$('msList').scrollTop,s=msClaim(keys);if(s.n){sfx('koban');msToast('msToast',`${all?`${s.n}件をまとめて受け取りました<br>`:''}${msSumTxt(s)}`);}renderMs();$('msList').scrollTop=y;try{renderHome();}catch(e){}}
+function msBtn(it){return `<button class="msBtn${it.can?' can':''}" data-k="${it.key}" ${it.can?'':'disabled'}>${it.got?'受取済':it.can?'受け取る':'未達成'}</button>`;}
+function msRow(it){const pct=Math.min(100,it.p/it.need*100);
+  return `<div class="msRow ${it.got?'got':it.can?'can':''}"><div class="msL"><b>${it.name}</b><small>${it.cond}${it.note?`<em>${it.note}</em>`:''}</small><div class="msBar"><i style="width:${pct}%"></i><span>${Math.min(it.p,it.need)}/${it.need}</span></div></div><div class="msR">${msRwHtml(it.rw)}${msBtn(it)}</div></div>`;}
+function renderMs(){const sum=msRoll(),{L}=msEval(),c=MSU.cat,cnt={d:0,w:0,a:0};for(const it of L)if(it.can)cnt[it.cat]++;
+  document.querySelectorAll('#msSeg button').forEach(b=>{b.classList.toggle('on',b.dataset.c===c);const n=cnt[b.dataset.c];b.querySelector('i').textContent=n||'';b.querySelector('i').style.display=n?'':'none';});
+  $('msInfo').innerHTML=`<span class="msHold"><span class="msRwC"><i class="msCoin"></i>${coinTxt()}</span><span class="msRwT"><i class="gcTkIco"></i>${SAVE.gacha.tickets}</span></span><span class="msReset">${c==='d'?`毎日0時に更新・${msLeft(false)}`:c==='w'?`月曜0時に更新・${msLeft(true)}`:'一度きりの報酬'}</span>`;
+  let h='';
+  if(c!=='a')h=L.filter(it=>it.cat===c).map(msRow).join('')+`<p class="msNote">${c==='d'?'通常・ハード・エンドレス共通。ハートと必殺技の回数は公演をまたいで累計します。':'2つの条件があるミッションは、どちらか一方で達成（報酬は1回）。'}期間が終わったときに受け取っていない報酬は、次に開いたとき自動で受け取ります。</p>`;
+  else{const F=L.filter(it=>it.sub==='first');h=`<div class="msSec"><h3>会場別の初クリア<small>通常${msRwHtml(MS_CFG.first.N)}　ハード${msRwHtml(MS_CFG.first.H)}</small></h3><div class="msVenList">`;
+    for(const v of msVenues()){const n=F.find(it=>it.v===v&&it.d==='N'),hd=F.find(it=>it.v===v&&it.d==='H');
+      const cell=(it,lab)=>`<div class="msCell ${it.got?'got':it.can?'can':''}"><span>${lab}</span>${it.got?'<b class="ok">受取済</b>':it.can?`<button class="msBtn can" data-k="${it.key}">受け取る</button>`:'<b class="no">未クリア</b>'}</div>`;
+      h+=`<div class="msVen"><b>${v.name}${v.extra?'<small>追加公演</small>':''}</b>${cell(n,'通常')}${cell(hd,'ハード')}</div>`;}
+    h+='</div></div>';
+    for(const a of MS_ACH){const its=L.filter(it=>it.sub==='ach'&&it.a===a),p=its[0].p,max=its[its.length-1].need,fmt=a.fmt||(v=>v);
+      const bin=a.at.length===1&&a.at[0]===1;h+=`<div class="msSec ach"><h3>${a.name}<small>${bin?(its[0].done?'達成':'未達成'):`${fmt(Math.min(p,max))} / ${fmt(max)}`}</small></h3>`;
+      if(a.id==='seven'){const got=new Set(msSeven());h+=`<div class="msSeven">${GC_ORDER.map(id=>`<span class="${got.has(id)?'on':''}" data-id="${id}" style="--oc:${MB[id].color}"></span>`).join('')}</div>`;}
+      h+=its.map(it=>`<div class="msTier ${it.got?'got':it.can?'can':''}"><span>${it.cond}</span>${msRwHtml(it.rw)}${msBtn(it)}</div>`).join('')+'</div>';}}
+  $('msList').innerHTML=h;
+  $('msList').querySelectorAll('.msSeven span').forEach(s=>{const f=mkSpr(s.dataset.id,'face',1);f.classList.add('pix');s.appendChild(f);s.insertAdjacentHTML('beforeend',`<i>${gcFN(s.dataset.id)}</i>`);});
+  const all=cnt.d+cnt.w+cnt.a;$('msAll').disabled=!all;$('msAll').innerHTML=all?`一括受け取り <b>${all}件</b><small>デイリー・ウィークリー・実績</small>`:'受け取れる報酬はありません';
+  const S=SAVE.ms.settle;if(S){msToast('msToast',`前の期間の未受取報酬を受け取りました<br>${msSumTxt(S)}`);delete SAVE.ms.settle;saveSave();}}
+// ホーム：ミッションのバッジ（未受取件数）と精算のお知らせ
+const _renderHome17=renderHome;
+renderHome=function(){const r=_renderHome17.apply(this,arguments);try{msRoll();const n=msClaimable().length,b=$('msBadge');b.textContent=n>99?'99+':n;b.style.display=n?'':'none';
+  const S=SAVE.ms.settle;if(S){msToast('homeToast',`前の期間の未受取報酬を受け取りました<br>${msSumTxt(S)}`);delete SAVE.ms.settle;saveSave();}}catch(e){console.warn(e);}return r;};
+// リザルト：デイリー達成・実績達成
+const _showResult17=showResult;
+showResult=function(){_showResult17.apply(this,arguments);try{const rr=$('resReward');if($('msResPill'))$('msResPill').remove();if(!rr||!G)return;let d=rr.querySelector('.msNewBox');if(d)d.remove();const N=G.msNew||[];if(!N.length)return;
+  const lab={d:'デイリー達成',w:'ウィークリー達成',a:'実績達成'};d=document.createElement('div');d.className='msNewBox';
+  d.innerHTML=N.slice(0,6).map(x=>`<span class="c${x.cat}"><b>${lab[x.cat]}</b>${x.name}</span>`).join('')+(N.length>6?`<span class="more">ほか${N.length-6}件</span>`:'')+'<div class="nt">報酬はホームの「ミッション」で受け取れます</div>';rr.appendChild(d);
+  const sub=$('resSub');if(sub){let p=$('msResPill');if(!p){p=document.createElement('button');p.id='msResPill';sub.after(p);}const cats=[...new Set(N.map(x=>lab[x.cat]))];p.innerHTML=`${cats.join('・')} <b>${N.length}件</b> ▼`;p.onclick=()=>{sfx('tap');d.scrollIntoView({behavior:'smooth',block:'center'});};}}catch(e){}};
+// ガチャタブ：券の入手方法
+gcShowHow=function(){const r=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
+  gcModal(`<div class="gcMH">ガチャ券の入手方法</div><div class="gcMB"><h4 class="gcHowH">公演のリザルトで受け取り</h4><table class="gcTbl"><tr><th>条件</th><th>枚数</th></tr>${r('通常公演をクリア','1枚')}${r('ハード公演をクリア','2枚')}${r('エンドレス 4分・8分・12分生存（毎回）','累計1・3・5枚')}</table>
+   <h4 class="gcHowH">ホームの「ミッション」で受け取り</h4><table class="gcTbl"><tr><th>ミッション</th><th>枚数</th></tr>${r('デイリー「今日の公演」（クリア、またはエンドレス4分・1日1回）','2枚')}${r('ウィークリー「7回の公演」「3会場を巡ろう」','各2枚')}${r('ウィークリー「ボスに挑もう」','1枚')}
+   ${r('実績：各会場の通常公演を初クリア','3枚')}${r('実績：各会場のハード公演を初クリア','5枚')}${r('実績：通常ツアー 3・6・全会場','3・5・10枚')}${r('実績：ハードツアー 3・6・全会場','5・8・12枚')}${r('実績：七色のステージ','5枚')}${r('実績：エンドレス 12・20・30分 初到達','2・3・5枚')}${r('実績：推しランク上限／初めての4凸','各3枚')}${r('実績：初めてのカード編成','2枚')}${r('実績：カード図鑑 20・40種','3・5枚')}</table>
+   <p class="gcNote">デイリーは日本時間の毎日0時、ウィークリーは月曜0時に更新。期間内に受け取らなかった報酬は、次に開いたとき自動で受け取ります。</p></div><div class="gcMF"><button class="btn small sub" onclick="gcClose()">閉じる</button></div>`);};
+(function(){const st=document.createElement('style');st.textContent=`
+#homeMs{position:absolute;right:60px;top:8px;height:42px;border:3px solid var(--ink);border-radius:12px;background:#fff;box-shadow:0 3px 0 var(--ink);display:flex;align-items:center;gap:4px;padding:0 10px 0 7px;font-weight:900;font-size:13.5px;color:var(--ink);z-index:5}
+#homeMs canvas{width:22px;height:22px}
+#tHome{padding-top:56px}@media (max-height:620px){#tHome{padding-top:54px}}
+.msBadge{position:absolute;top:-9px;right:-9px;min-width:22px;height:22px;border-radius:11px;background:#ff3d77;color:#fff;font-style:normal;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2.5px solid var(--ink);box-sizing:border-box}
+#homeToast,#msToast{position:absolute;left:50%;top:64px;transform:translate(-50%,-8px);background:var(--ink);color:#fff;font-weight:900;font-size:13px;text-align:center;border-radius:12px;padding:8px 14px;opacity:0;pointer-events:none;transition:.2s;z-index:20;width:max-content;max-width:88%;line-height:1.5}
+#homeToast.on,#msToast.on{opacity:1;transform:translate(-50%,0)}
+#tMs .head .back{border:2.5px solid var(--ink);border-radius:10px;background:#fff;font-weight:900;padding:5px 10px;white-space:nowrap}
+#msSeg{display:flex;gap:6px;padding:0 12px;flex:none}
+#msSeg button{flex:1;position:relative;border:2.5px solid var(--ink);border-radius:12px;background:#fff;font-weight:900;font-size:13.5px;padding:9px 2px;color:var(--ink)}
+#msSeg button.on{background:#8b5cf6;color:#fff;box-shadow:0 3px 0 var(--ink)}
+#msSeg button i{position:absolute;top:-8px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:#ff3d77;color:#fff;font-style:normal;font-size:11px;display:flex;align-items:center;justify-content:center;border:2px solid var(--ink);box-sizing:border-box;padding:0 4px}
+#msInfo{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 12px 6px;flex:none;font-size:11.5px;font-weight:800;color:var(--ink2)}
+.msHold{display:flex;gap:8px;color:var(--ink);font-size:13px}.msReset{text-align:right;white-space:nowrap}
+#msList{padding:2px 12px 10px;display:flex;flex-direction:column;gap:8px}
+.msRwT,.msRwC{display:inline-flex;align-items:center;gap:2px;font-weight:900;white-space:nowrap}.msRwT .gcTkIco{width:18px;height:12px}
+.msCoin{display:inline-block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff6b0,#ffc83d 55%,#d99a00);box-shadow:0 0 0 2px var(--ink);margin-right:3px}
+.msRow{display:flex;gap:8px;background:#fff;border:2.5px solid var(--ink);border-radius:14px;padding:9px 10px;flex:none}
+.msRow.can{background:#fff6d6;box-shadow:0 3px 0 var(--ink)}.msRow.got{opacity:.62}
+.msL{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.msL b{font-size:14.5px}.msL small{font-size:11px;color:var(--ink2);line-height:1.4}.msL small em{display:block;font-style:normal;color:#7b3fe4;font-weight:900}
+.msBar{position:relative;height:14px;border:2px solid var(--ink);border-radius:8px;background:#eee8f6;overflow:hidden;margin-top:2px}.msBar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff9ec8,#ff3d77)}
+.msBar span{position:relative;display:block;text-align:center;font-size:10px;font-weight:900;line-height:10px;color:var(--ink)}
+.msR{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:84px}
+.msBtn{width:100%;min-height:38px;border:2.5px solid var(--ink);border-radius:11px;background:#eee8f6;font-weight:900;font-size:13px;color:var(--ink2);padding:0 4px}
+.msBtn.can{background:#ff3d77;color:#fff;box-shadow:0 3px 0 var(--ink)}.msBtn:disabled{box-shadow:none}
+.msNote{font-size:11px;color:var(--ink2);line-height:1.5;margin:2px 2px 0}
+.msSec{background:#fff;border:2.5px solid var(--ink);border-radius:14px;padding:8px 10px;flex:none}
+.msSec h3{margin:0 0 6px;font-size:14.5px;display:flex;justify-content:space-between;align-items:center;gap:6px}.msSec h3 small{font-size:11.5px;color:var(--ink2);display:flex;gap:6px;align-items:center}
+.msVenList{display:flex;flex-direction:column;gap:5px}
+.msVen{display:grid;grid-template-columns:minmax(0,1fr) 82px 82px;gap:6px;align-items:center;border-top:1px dashed rgba(58,31,92,.18);padding-top:5px}.msVen:first-child{border-top:0;padding-top:0}
+.msVen>b{font-size:12.5px;line-height:1.25}.msVen>b small{display:block;font-size:9.5px;color:#7b3fe4}
+.msCell{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:900;color:var(--ink2)}.msCell .msBtn{min-height:34px;font-size:12px}
+.msCell b{min-height:34px;width:100%;display:flex;align-items:center;justify-content:center;border-radius:10px;font-size:11.5px}.msCell b.ok{background:#e3f7ea;color:#1aa35a}.msCell b.no{background:#f3f0f7;color:#9a8fb0}
+.msTier{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:8px;align-items:center;border-top:1px dashed rgba(58,31,92,.18);padding:6px 0 0;margin-top:6px;font-size:12px;font-weight:800}
+.msTier.got{opacity:.6}.msTier.can>span{color:#e0405a}
+.msSeven{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:2px 0}.msSeven span{display:flex;flex-direction:column;align-items:center;border:2px solid #d8d0e6;border-radius:9px;padding:2px 0;filter:grayscale(1);opacity:.45}
+.msSeven span.on{filter:none;opacity:1;border-color:var(--oc);background:#fff}.msSeven canvas{width:26px;height:26px;image-rendering:pixelated}.msSeven i{font-style:normal;font-size:9px;font-weight:900}
+#msFoot{flex:none;padding:8px 12px 6px;border-top:2px dashed rgba(58,31,92,.2)}
+#msAll{width:100%;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;font-size:16px}#msAll b{font-size:16px}#msAll small{font-size:10.5px;opacity:.85}
+.msNewBox{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:6px}.msNewBox span{font-size:11.5px;font-weight:800;background:#fff;border:2px solid var(--ink);border-radius:999px;padding:2px 9px}
+.msNewBox span b{color:#fff;background:#ff3d77;border-radius:999px;padding:0 6px;margin-right:5px;font-size:10.5px}.msNewBox span.cw b{background:#8b5cf6}.msNewBox span.ca b{background:#e0a400}
+.msNewBox .nt{width:100%;text-align:center;font-size:10.5px;color:var(--ink2);font-weight:800}
+#msResPill{display:block;margin:6px auto 0;border:2.5px solid var(--ink);border-radius:999px;background:#fff6d6;font-weight:900;font-size:12.5px;padding:4px 14px;color:var(--ink);box-shadow:0 2px 0 var(--ink)}#msResPill b{color:#e0405a}
+.gcHowH{margin:6px 0 6px;font-size:13.5px}
+`;document.head.appendChild(st);})();
+
+</script>
 </body></html>
